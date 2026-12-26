@@ -1,0 +1,7 @@
+{
+  "credentials": {
+    "access_key": "SYNTHETIC_MULTILINE_JSON_KEY_START_DO_NOT_USE",
+    "secret_value": "SYNTHETIC_FAKE_MULTILINE_SECRET_CONTINUATION",
+    "encrypted_token": "SYNTHETIC_FAKE_LONG_TOKEN_SPLIT_ACROSS_LINES_001"
+  }
+}

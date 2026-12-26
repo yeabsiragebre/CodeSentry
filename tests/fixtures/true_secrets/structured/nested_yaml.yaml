@@ -1,0 +1,10 @@
+service:
+  name: example-service
+  credentials:
+    api_key: "SYNTHETIC_STRUCTURED_YAML_KEY_DO_NOT_USE_001"
+    secret_token: "SYNTHETIC_STRUCTURED_YAML_TOKEN_DO_NOT_USE_002"
+
+database:
+  connection:
+    password: "SYNTHETIC_YAML_DB_PASSWORD_DO_NOT_USE_003"
+    encryption_key: "SYNTHETIC_YAML_ENCRYPTION_KEY_DO_NOT_USE_004"

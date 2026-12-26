@@ -1,0 +1,93 @@
+"""Cross-platform process lock for the primary commit-search scanner."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from typing import BinaryIO
+
+
+class CommitSearchLockError(RuntimeError):
+    """Raised when another commit-search process owns the database lock."""
+
+
+class CommitSearchLock:
+    """Hold an OS-managed lock for one database's commit-search run."""
+
+    def __init__(self, database_path: str | Path, *, lock_key: int = 0x434F444553454E54) -> None:
+        self.database_path = str(database_path)
+        self.lock_key = lock_key
+        self._postgres = self.database_path.startswith(("postgres://", "postgresql://"))
+        database = Path("codesentry-postgres") if self._postgres else Path(database_path)
+        self.path = database.with_name(f"{database.name}.commit-search.lock")
+        self._file: BinaryIO | None = None
+        self._connection = None
+
+    def acquire(self) -> None:
+        if self._postgres:
+            try:
+                import psycopg
+
+                self._connection = psycopg.connect(self.database_path, autocommit=True)
+                acquired = self._connection.execute(
+                    "SELECT pg_try_advisory_lock(%s)", (self.lock_key,)
+                ).fetchone()[0]
+                if not acquired:
+                    self._connection.close()
+                    self._connection = None
+                    raise CommitSearchLockError(
+                        "another commit-search process owns the PostgreSQL advisory lock"
+                    )
+                return
+            except CommitSearchLockError:
+                raise
+            except Exception as exc:
+                self._connection = None
+                raise CommitSearchLockError(
+                    f"PostgreSQL scan lock is unavailable ({type(exc).__name__})"
+                ) from None
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        lock_file = self.path.open("a+b")
+        try:
+            if self.path.stat().st_size == 0:
+                lock_file.write(b"\0")
+                lock_file.flush()
+            lock_file.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except (OSError, ImportError) as exc:
+            lock_file.close()
+            raise CommitSearchLockError(
+                "another commit-search process is using this database"
+            ) from exc
+        self._file = lock_file
+
+    def release(self) -> None:
+        if self._connection is not None:
+            connection, self._connection = self._connection, None
+            try:
+                connection.execute("SELECT pg_advisory_unlock(%s)", (self.lock_key,))
+            finally:
+                connection.close()
+            return
+        lock_file, self._file = self._file, None
+        if lock_file is None:
+            return
+        try:
+            lock_file.seek(0)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(lock_file.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+        finally:
+            lock_file.close()

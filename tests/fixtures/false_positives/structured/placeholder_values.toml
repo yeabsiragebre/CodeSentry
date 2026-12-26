@@ -1,0 +1,7 @@
+[credentials]
+api_key = ""
+secret_token = "test"
+password = "example"
+
+[database]
+password = "not-a-real-password"

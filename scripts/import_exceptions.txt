@@ -1,0 +1,5 @@
+# Import Exceptions (Owner-Approved)
+#
+# Format: importing_file | imported_module | names | reason
+
+app/sources/local_git.py | app.github.models | ChangedFile, Commit, CommitAuthor | Shared data models for repository scanning interface compatibility

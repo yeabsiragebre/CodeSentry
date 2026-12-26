@@ -1,0 +1,9 @@
+[service]
+name = "example-service"
+
+[credentials]
+api_key = "SYNTHETIC_STRUCTURED_TOML_KEY_DO_NOT_USE_001"
+secret_token = "SYNTHETIC_STRUCTURED_TOML_TOKEN_DO_NOT_USE_002"
+
+[database.connection]
+password = "SYNTHETIC_TOML_DB_PASSWORD_DO_NOT_USE_003"

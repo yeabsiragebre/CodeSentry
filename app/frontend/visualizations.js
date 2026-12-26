@@ -1,0 +1,457 @@
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js';
+import { Reflector } from 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/objects/Reflector.js';
+import { RoundedBoxGeometry } from 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/environments/RoomEnvironment.js';
+import { toCreasedNormals } from 'https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js';
+/* WebGL views (three.js r128) */
+(() => {
+const $ = (id) => document.getElementById(id);
+if (!THREE) { document.querySelectorAll('canvas').forEach((c) => c.replaceWith(Object.assign(document.createElement('p'), { textContent: '3D view unavailable. The numbers are in the cards and table.' }))); return; }
+const T = THREE, TAU = Math.PI * 2, FLAT = Math.PI / 2;
+try { document.documentElement.dataset.mode = localStorage.getItem('cs-mode') || 'dark'; } catch {}
+let VOLT, CYAN, HUES, INK, DIM, TICK, PLATE, OFF, CORE, LIGHT;
+const theme = () => { LIGHT = document.documentElement.dataset.mode === 'light';
+  [VOLT, CYAN, INK, DIM, TICK, PLATE, OFF, CORE] = LIGHT ? [0x2148ff, 0xff5a36, '#0e1022', '#585d76', 0x3a4270, 0x7f9bff, 0xd5d9ee, 0xc9d0ff] : [0xd4ff00, 0x56d8e8, '#f5f5f0', DIM, 0xdfe8d0, PLATE, OFF, CORE];
+  HUES = [VOLT, VOLT, VOLT, VOLT]; };
+theme();
+const num = (v) => (v >= 10 ? Math.floor(v / 10) * 10 : 0), say = (v) => (v ? v.toLocaleString() : '<10');
+const std = (color, o) => new T.MeshPhysicalMaterial({ color, metalness: 0.85, roughness: 0.24, clearcoat: 1, clearcoatRoughness: 0.08, ...o });
+const metal = () => std(LIGHT ? 0xaab2c8 : 0x454c55, { metalness: 1, roughness: 0.2 }), lit = (c) => std(c, { metalness: 0.3, roughness: 0.26, emissive: c, emissiveIntensity: 0.08 });
+const glass = () => std(0xffffff, { metalness: 0, roughness: 0.03, clearcoat: 1, transparent: true, opacity: 0.08, depthWrite: false });
+const line = (color, opacity = 0.5) => new T.LineBasicMaterial({ color, transparent: true, opacity });
+const mesh = (geo, m, parent, x = 0, y = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = !m.transparent; parent.add(o); return o; };
+const box = (w, h, d, m, p, x, y, z) => mesh(new RoundedBoxGeometry(w, h, d, 4, Math.min(w, h, d) * 0.28), m, p, x, y, z);
+const discs = {}, disc = (r, h, seg) => { const b = Math.min(h, r) * 0.22; return discs[[r, h, seg]] ||= toCreasedNormals(new T.LatheGeometry([[0, -h / 2], [r - b, -h / 2], [r, -h / 2 + b], [r, h / 2 - b], [r - b, h / 2], [0, h / 2]].map(([x, y]) => new T.Vector2(x, y)), seg), Math.PI / 5); };
+const cyl = (r, h, m, p, x, y, z, seg = 128) => mesh(disc(r, h, seg === 6 ? 6 : Math.max(seg, 64)), m, p, x, y, z);
+const hoop = (R, tube, m, p, y = 0) => { const o = mesh(new T.TorusGeometry(R, tube, 32, 256), m, p, 0, y); o.rotation.x = FLAT; return o; };
+const lines = (points, m, p) => { const o = new T.LineSegments(new T.BufferGeometry().setFromPoints(points), m); p.add(o); return o; };
+const V = (x, y, z) => new T.Vector3(x, y, z);
+const ticks = (R, n, p, y) => { const m = new T.InstancedMesh(new T.BoxGeometry(0.2, 0.03, 0.028), lit(VOLT), n), o = new T.Object3D(); for (let j = 0; j < n; j++) { const q = j / n * TAU; o.position.set(Math.cos(q) * R, y, Math.sin(q) * R); o.rotation.y = -q; o.scale.x = j % 5 ? 0.5 : 1; o.updateMatrix(); m.setMatrixAt(j, o.matrix); } p.add(m); return m; };
+const text = (s, size = 46, color = INK) => {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 256; const g = c.getContext('2d');
+  g.font = `600 ${size * 2}px Manrope, system-ui`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = color; g.fillText(s, 512, 128);
+  const o = new T.Sprite(new T.SpriteMaterial({ map: Object.assign(new T.CanvasTexture(c), { colorSpace: T.SRGBColorSpace, anisotropy: 8 }), transparent: true, depthWrite: false })); o.scale.set(4, 1, 1); return o;
+};
+const chips = (id, names, fn) => { const row = document.createElement('div'); row.className = 'row chips'; names.forEach((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', !i); b.onclick = () => { [...row.children].forEach((x) => x.setAttribute('aria-pressed', x === b)); fn(i); views.forEach((v) => { v.dirty = true; }); }; row.append(b); }); $(id).before(row); };
+
+const views = [];
+function view(id, dist, phi, build, onPick) {
+  const cv = $(id); let R;
+  try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch { cv.replaceWith(Object.assign(document.createElement('p'), { textContent: '3D is not supported in this browser.' })); return; }
+  R.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2)); R.toneMapping = T.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; if (id === 'galaxy') R.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  const calm = id === 'galaxy' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 0.1, 200), root = new T.Group(), ray = new T.Raycaster(), studio = new T.Scene();
+  studio.background = new T.Color(0x14161a); [[12, 3, 0, 10, 3, 3], [2, 12, -10, 2, 3, 5], [2, 10, 10, 2, -2, 3], [10, 0.7, 0, -3, 10, 2], [0.6, 12, 5, 4, 9, 4]].forEach(([w, h, x, y, z, k]) => mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide }), studio, x, y, z).lookAt(0, 0, 0));
+  scene.environment = new T.PMREMGenerator(R).fromScene(studio, 0.02).texture;
+  const key = new T.DirectionalLight(0xffffff, 2.2); key.position.set(5, 12, 9); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -0.0005;
+  Object.assign(key.shadow.camera, { left: -12, right: 12, top: 12, bottom: -12 });
+  const rim = new T.DirectionalLight(0xffffff, 0.9); rim.position.set(-8, 3, -6);
+  const rc = document.createElement('canvas'); rc.width = rc.height = 128; const c = rc.getContext('2d'); c.strokeStyle = '#ffffff'; c.lineWidth = 3;
+  for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(64, 64, 52, i * TAU / 4 + 0.25, i * TAU / 4 + 1.25); c.stroke(); }
+  const aim = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(rc), transparent: true, depthTest: false })); aim.visible = false;
+  scene.add(root, key, rim, aim, new T.HemisphereLight(0xffffff, 0x0c1012, 0.6));
+  let theta = 0, p = phi, vel = 0, drag = null, moved = 0, seen = false, t = 0, intro = 0, anim, hot, size = '', zoom = 1, zt = 1, goal = null, burst = 0, over = 0;
+  const tip = $('tip'), v = { dirty: true }, look = V(0, 0, 0), want = V(0, 0, 0), mouse = new T.Vector2();
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const aimAt = (e) => { const b = cv.getBoundingClientRect(); mouse.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2); ray.setFromCamera(mouse, cam); return ray.intersectObjects(root.children, true).find((h) => h.object.userData.tip && h.object.parent.visible)?.object; };
+  const reset = () => { theta = vel = 0; p = phi; zt = 1; goal = null; v.dirty = true; };
+  const cur = { look: V(0, 0, 0), az: 0, el: phi, d: dist, k: 0 }, from = { look: V(0, 0, 0), az: 0, el: phi, d: dist }, to = V(0, 0, 0);
+  let last = null, t0 = -1e9, settle = 0;
+  const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  const fly = (node, still, far, sway) => {
+    if (node) node.getWorldPosition(to); else to.set(0, 0, 0);
+    if (node !== last) { from.look.copy(cur.look); from.az = cur.az; from.el = cur.el; from.d = cur.d; t0 = performance.now(); last = node; vel = 0; settle = 2;
+      if (node) { const away = Math.hypot(to.x, to.z) > 1 ? Math.atan2(to.x, to.z) : cur.az; theta = away + Math.max(-1, Math.min(1, turnTo(cur.az - away))); p = Math.PI / 4; zt = 1; } }
+    const tan = Math.tan(cam.fov * Math.PI / 360), fit = node ? Math.max(2.2 / (tan * cam.aspect), 1.75 / tan) : dist * Math.max(1, 1.5 / cam.aspect);
+    const k = still ? 1 : Math.min(1, (performance.now() - t0) / 1250), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+    cur.look.copy(from.look).lerp(to, e); cur.az = from.az + turnTo(theta + (node ? 0 : sway) - from.az) * e; cur.el = from.el + (p - from.el) * e;
+    cur.d = from.d + (fit * zt - from.d) * e + (still ? 0 : Math.sin(Math.PI * e) * Math.min(4, from.look.distanceTo(to) * 0.35)); cur.k = node ? e : 1 - e;
+    const a = cur.az + far * 1.4, d = cur.d * (1 + far);
+    cam.position.set(Math.sin(a) * Math.cos(cur.el) * d, Math.sin(cur.el) * d, Math.cos(a) * Math.cos(cur.el) * d).add(cur.look); cam.lookAt(cur.look);
+    return k < 1 || settle-- > 0;
+  };
+  cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; moved = vel = 0; cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = (e) => {
+    if (drag) { const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; vel = -dx * 0.005; theta += vel; p = clamp(p + dy * 0.004, -0.3, 1.4); moved += Math.abs(dx) + Math.abs(dy); drag = [e.clientX, e.clientY]; }
+    hot = aimAt(e); over = 1; tip.hidden = !hot; cv.style.cursor = drag ? 'grabbing' : hot ? 'pointer' : 'grab';
+    if (hot) { tip.textContent = hot.userData.tip; tip.style.left = `${Math.min(e.clientX + 16, innerWidth - 260)}px`; tip.style.top = `${e.clientY + 16}px`; }
+    v.dirty = true;
+  };
+  cv.onpointerup = (e) => {
+    const o = aimAt(e); drag = null; if (moved > (e.pointerType === 'touch' && id === 'galaxy' ? 14 : 6)) return; burst = 1;
+    if (!o) { goal = null; zt = 1; return; }
+    if (!o.userData.noFocus) { goal = o; zt = 0.62; }
+    if (onPick && o.userData.key !== undefined) onPick(o.userData.key);
+  };
+  cv.onpointercancel = () => { drag = null; }; cv.onpointerleave = () => { tip.hidden = true; over = 0; hot = null; };
+  cv.home = reset; cv.ondblclick = () => { if (id !== 'galaxy' || performance.now() - picked > 700) reset(); };
+  cv.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zt = clamp(zt * (1 + e.deltaY * 0.001), 0.45, 1.6); v.dirty = true; }, { passive: false });
+  cv.onkeydown = (e) => { const d = { ArrowLeft: [0.15, 0], ArrowRight: [-0.15, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key]; if (e.key === 'Escape') reset(); if (d) { e.preventDefault(); theta += d[0]; p += d[1]; v.dirty = true; } };
+  cv.after(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Drag to spin. Click an object to focus it. Hold Ctrl and scroll to zoom. Double-click to reset.' }));
+  addEventListener('resize', () => { v.dirty = true; });
+  new IntersectionObserver(([e]) => { seen = e.isIntersecting; v.dirty = true; }).observe(cv);
+  v.rebuild = () => { R.toneMapping = T.NeutralToneMapping; scene.background = new T.Color(LIGHT ? 0xffffff : 0x101214); scene.environmentIntensity = LIGHT ? 0.8 : 1; aim.material.color.set(VOLT); root.traverse((o) => { if (o !== root) { o.isReflector && o.dispose(); o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); } }); root.clear(); hot = goal = null; anim = build(root, cv); floor(root, id); v.dirty = true; };
+  v.tick = () => {
+    const paused = !!document.body.dataset.paused;
+    if (!seen || (paused && !v.dirty) || document.querySelector('#boot:not(.out)')) return;
+    const w = cv.clientWidth, h = cv.clientHeight;
+    if (size !== `${w}x${h}`) { size = `${w}x${h}`; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    if (!paused) { t += 0.016; if (!drag) { theta += vel; vel *= 0.95; } }
+    intro = paused || calm ? 1 : Math.min(1, intro + 0.012); burst *= 0.93; ray.setFromCamera(mouse, cam);
+    const follow = anim && anim(t, paused || calm, { ray: ray.ray, over, burst, az: cur.az, k: cur.k, hot: hot?.userData.key }), target = follow || goal;
+    if (target) target.getWorldPosition(want); else want.set(0, 0, 0);
+    const ease = paused || calm ? 1 : 0.07; look.lerp(want, ease); zoom += ((follow ? 0.62 * (id === 'galaxy' ? zt : 1) : zt) - zoom) * ease;
+    const far = (1 - intro) ** 3, a = theta + far * 1.4 + (paused || calm ? 0 : Math.sin(t * 0.2) * 0.1 + mouse.x * over * 0.12), d = dist * zoom * Math.max(1, 1.5 / cam.aspect) * (1 + far);
+    cam.position.set(Math.sin(a) * Math.cos(p) * d, Math.sin(p) * d, Math.cos(a) * Math.cos(p) * d).add(look); cam.lookAt(look);
+    const k = id === 'galaxy' ? fly(follow, calm, far, a - theta - far * 1.4) : false;
+    aim.visible = !!hot && !hot.userData.noFocus; if (aim.visible) { hot.getWorldPosition(aim.position); aim.scale.setScalar(1.5 + Math.sin(t * 6) * 0.12); aim.material.rotation = t; }
+    R.render(scene, cam); v.dirty = k;
+  };
+  views.push(v); v.rebuild();
+}
+const data = () => window.csData;
+
+const bolts = (R, n, p, y) => { for (let i = 0; i < n; i++) { const q = i / n * TAU; cyl(0.05, 0.07, metal(), p, Math.cos(q) * R, y, Math.sin(q) * R); } };
+const floor = (root, id) => {
+  if (id === 'galaxy') return;
+  const [y, R, S] = { skyline: [-3.4, 0, 11], galaxy: [-5.5, 5.8, 9], rings: [-5.9, 5.6, 9], pipeline: [-2.5, 0, 11] }[id];
+  const mirror = new Reflector(new T.CircleGeometry(S, 96), { textureWidth: 1024, textureHeight: 1024, multisample: 4 }); mirror.rotation.x = -FLAT; mirror.position.y = y; root.add(mirror);
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), f = g.createRadialGradient(256, 256, 0, 256, 256, 256), rgb = LIGHT ? '255,255,255' : '16,18,20';
+  [[0, 0.68], [0.65, 0.9], [1, 1]].forEach(([s, a]) => f.addColorStop(s, `rgba(${rgb},${a})`)); g.fillStyle = f; g.fillRect(0, 0, 512, 512);
+  mesh(new T.CircleGeometry(S * 1.01, 96), new T.MeshBasicMaterial({ map: Object.assign(new T.CanvasTexture(c), { colorSpace: T.SRGBColorSpace }), transparent: true, depthWrite: false, toneMapped: false }), root, 0, y + 0.01).rotation.x = -FLAT;
+  if (R) { [R, R + 0.5].forEach((r) => hoop(r, 0.015, metal(), root, y + 0.05)); ticks(R + 0.25, 120, root, y + 0.05); }
+};
+/* Activity: floating stacks of plates inside glass columns */
+view('skyline', 22, 0.24, (root, cv) => {
+  if (!data()) return;
+  const days = data().trend.slice(-7), peak = Math.max(10, ...days.map((d) => num(d.count))), towers = [];
+  if (!cv.note) { cv.note = Object.assign(document.createElement('p'), { className: 'owner-help' }); cv.after(cv.note); }
+  cv.note.textContent = `Each full plate step is about ${Math.max(1, Math.round(peak / 22))} candidates. The blue line is the average of the published days shown.`;
+  days.forEach((d, i) => {
+    const v = num(d.count), g = new T.Group(); g.position.x = (i - (days.length - 1) / 2) * 2.2; root.add(g);
+    cyl(0.96, 0.3, metal(), g, 0, -3.2, 0, 6); hoop(0.98, 0.035, lit(v === peak ? VOLT : CYAN), g, -3.03); ticks(1.08, 40, g, -3.05);
+    const m = v === peak ? lit(VOLT) : std(PLATE), plates = [];
+    for (let j = 0; j < Math.round(v / peak * 22); j++) plates.push(cyl(0.72, 0.19, m, g, 0, -2.85 + j * 0.26, 0, 6));
+    const shell = mesh(new T.CylinderGeometry(0.82, 0.82, 6, 6, 1, true), glass(), g, 0, -0.05);
+    shell.userData.tip = `${String(d.day).slice(0, 10)}: ${say(v)} candidates`;
+    hoop(0.82, 0.03, metal(), g, 2.95); [0, 1, 2, 3, 4, 5].forEach((j) => cyl(0.03, 6, metal(), g, Math.sin(j * TAU / 6) * 0.83, -0.05, Math.cos(j * TAU / 6) * 0.83)); [-1, 1].forEach((y) => hoop(0.85, 0.012, metal(), g, y)); bolts(0.82, 8, g, -3.02);
+    const value = text(say(v), 54); value.position.y = 3.6; g.add(value);
+    const day = text(String(d.day).slice(5, 10), 40, DIM); day.position.set(0, -3.05, 1.5); g.add(day);
+    towers.push([g, plates]);
+  });
+  const w = days.length * 2.2;
+  [-0.75, 0.75].forEach((z) => box(w, 0.08, 0.08, metal(), root, 0, -3.2, z));
+  const pub = days.map((d) => num(d.count)).filter(Boolean);
+  if (pub.length) box(w, 0.035, 0.035, lit(CYAN), root, 0, -2.9 + pub.reduce((a, b) => a + b) / pub.length / peak * 5.6, -1);
+  let k = 0;
+  return (t, paused) => {
+    k = paused ? 9 : k + 0.016;
+    towers.forEach(([g, plates], i) => { g.position.y = paused ? 0 : Math.sin(t * 0.9 + i * 0.7) * 0.07; plates.forEach((m, j) => { const e = Math.max(0, Math.min(1, (k - i * 0.1 - j * 0.035) * 2.5)); m.visible = e > 0; m.position.y = -2.85 + j * 0.26 + (1 - e) ** 3 * 2.5; m.rotation.y = (1 - e) * 2; }); });
+  };
+});
+
+/* Explorer: stars orbiting a black hole */
+const CATS = ['Discovery', 'Detection', 'Local review', 'Storage and limits', 'Disclosure', 'Owner portal', 'Operations'];
+const LINKS = ['how', 'lab', 'how', 'faq', 'respond', 'owner-portal', 'api'];
+const FEATS = `Commit search~The primary way CodeSentry discovers potential exposures.~Keywords|A configurable set of credential-related phrases is matched against public commit messages.~Time range|The worker looks back 3.25 hours by default.~Pages|Default is pages 1 to 10 at 100 results, at most 1,000 results per query.
+Recent repositories~A separate discovery mode that does not replace commit search.~Script|scripts/scan_recent.py runs this mode.~Purpose|It looks at recently active repositories instead of commit messages.~Primary route|Commit-message search remains the main public discovery path.
+Rate control~Keeps requests inside GitHub's limits.~Shared pool|Workers share a pool and a rate controller.~Token rotation|Requests can move between your own accounts. It does not bypass GitHub limits.~Throttling|Rate-limit and coverage fields are recorded with each scan.
+Patch inspection~Matching commits are opened and their patches analyzed locally.~Fetch|Commit details are fetched for eligible matches.~Local analysis|Returned patch content is examined on the scanner itself.~Gaps|Unavailable commit details can leave parts unchecked.
+Patterns and signals~Two kinds of detection find candidates.~Provider shapes|Patterns match the known formats of provider credentials.~Generic signals|Assignments and surrounding context catch other secrets.~Scoring|Evidence and scoring live in app/detection.
+Placeholder filter~Obvious samples are filtered out.~Examples|Placeholder and example values are filtered during detection.~Markers|Templates, masks and dummy words are recognised.~Sequences|Repeated, sequential and keyboard patterns are recognised.
+Review outcomes~Every candidate gets PASS, FAIL or UNSURE.~PASS|Looks credential-like: a provider format or strong assignment. Not proof it works.~FAIL|A clear placeholder, mask, dummy or repeated pattern.~UNSURE|Ambiguous, so a person should decide. It never triggers automatic sending.
+Offline rules~Deterministic checks that run on your machine.~No requests|The review makes no model or provider requests.~Reasons|Each decision stores a reason code and the rules version.~Cautious|Length or randomness alone never earns a PASS.
+Synthetic corpus~A repeatable offline test of the filters.~500 rows|250 placeholder cases and 250 credential-shaped cases.~Safe|Every value is synthetic and nonfunctional.~Follow-up|A complete evaluation harness is still to be built.
+SQLite records~The local database behind every scan.~Stored|Runs, task progress, findings, coverage and review outcomes.~Location|data/CodeSentry.db by default.~Keep private|Even masked provenance can be sensitive.
+Raw values~Secrets are never written to the database.~Transient|Values exist only in scanner memory during review.~Fingerprint|An optional keyed fingerprint can identify a value without storing it.~Logs|Raw values stay out of ordinary logs, exports and notices.
+Coverage limits~A finished scan is not complete coverage.~Ceiling|A scan stops after 7,200 seconds by default.~PARTIAL|Used when tasks were deferred, pages incomplete or time ran out.~Clean result|No findings does not prove there is no exposure.
+Contacts~Where a disclosure notice can be sent.~Preferred|Contacts in SECURITY.md or security.txt.~Fallback|The owner's public profile email.~Never|Commit-author emails or addresses from unrelated repositories.
+Human approval~People stay in control of notices.~Default|Approval is required before scan-triggered notices are sent.~Switches|Email and auto-send are disabled in the recommended settings.~Drafts|Notices are drafted and reviewed, and omit the credential value.
+Delivery~Approved notices go out over SMTP.~SUBMITTED|The server accepted the message. Inbox delivery is not proven.~Audit|Notice states can be audited without reading recipients.~Portal link|With an HTTPS portal URL, notices link to the finding.
+Ownership proof~Owners only see their own repositories.~Sign-in|GitHub sign-in identifies the owner.~Claim|Only public personal repositories whose owner name matches yours.~Not supported|Organization-owned repositories.
+Provider check~An optional, per-finding test by the owner.~Two consents|Confirm authority, then consent to the provider request.~Read-only|The value is re-fetched, verified and sent to a fixed endpoint, never saved.~Providers|13 of 20 listed providers have approved checks today.
+Activity and email~A safe record of what happened.~Timeline|Sign-ins, authorizations, checks, consent changes and email requests.~Excluded|No credential material, IP addresses or browser strings.~Result email|Optional, to your verified address, without the credential.
+Python worker~One-shot scanning with python main.py scan.~Defaults|16 workers and no unique-commit cap.~Post-scan|Disclosure and operator report stages run only when enabled.~Exit code 3|Scanning ended but a later stage failed.
+Scheduling~How scans are run repeatedly.~Today|One persistent python main.py schedule process; it owns the cadence.~Planned|A supervised cloud worker with shared durable storage.~Overlap|Run one scheduler process; fixed repeated triggers can overlap scans.
+Deployment~What is ready and what is not.~Container|A non-root Docker image can run a scan or the HTTP service.~Dashboard|A local V8 prototype, not yet a production app.~Still needed|Production database and authentication configuration.`.split('\n').map((l) => l.split('~'));
+const MORE = `I~Every public exposure review starts here.~Search indexing and page limits leave commits unseen.
+I~A second way in that does not replace commit search.~The README gives little detail on this mode's bounds.
+I~Keeps a scan within GitHub's rules.~More tokens do not guarantee throughput; search and secondary limits still apply.
+I~The evidence is in the patch, not the message.~Only returned patch content of eligible commits is examined.
+I~Covers known formats and unfamiliar secrets.~Heuristics miss some secrets and flag some harmless text.
+I~Less noise for reviewers and owners.~A real value resembling a sample could be dropped.
+I~Separates likely candidates from noise and doubt.~Credential-shaped is not active. The scanner never tests discovered credentials.
+I~Traceable decisions with no value sent to a model.~Fixed rules cannot judge every context.
+H~A repeatable baseline for the filters.~The full evaluation harness is not built.
+I~Runs can be audited and reported later.~A local file: protect it and its exports.
+I~Storing secrets would create a second leak.~Values still exist in memory during review.
+I~Shows what a scan may not have seen.~Zero findings does not prove a repository is clean.
+I~A notice should reach someone responsible.~Some owners publish no usable contact.
+I~A pattern match alone should not email anyone.~Depends on the reviewer's judgment.
+I~Owners need to hear about a possible exposure.~SMTP acceptance does not prove inbox delivery.
+P~Findings open only for the repository's owner.~Local prototype; no organization repositories.
+P~An authorized owner can check one finding.~Never automatic; a result can be inconclusive.
+P~Owners can see what was done in their account.~Local prototype; covers CodeSentry actions only.
+I~One command that is easy to run and schedule.~SQLite keeps state on one machine.
+H~Repeated scans pick up new commits.~No cloud scheduler is deployed.
+H~Marks the gap between prototype and production.~No production app or remote scan deployment exists.`.split('\n').map((l) => l.split('~'));
+`0.1~Search scope|The default lookback is 3.25 hours, pages 1 to 10, 100 results each: at most 1,000 requested per query. Requested results are not inspected commits.
+0.2~Discovery process|A matching message makes a commit a candidate. Eligible commits move on to patch inspection.
+1.0~Discovery method|scripts/scan_recent.py discovers through recently active repositories.
+1.1~Purpose|It starts from repository activity, where commit search starts from message text.
+1.2~Relationship|A separate mode. Commit-message search remains the primary public route.
+2.2~Throttling|Rate limits are monitored and request budgets applied. Rate-limit and coverage fields are recorded per scan.
+3.2~Coverage gaps|Unavailable details or incomplete pages leave commits uninspected. Later configured pages are still not to be skipped.
+4.2~Evidence and scoring|Format matches and surrounding context become scored evidence that identifies candidates (app/detection).
+7.0~No external requests|Deterministic review runs locally, with no model or provider requests.
+7.1~Reason codes|Templates, masks, repeats, sequences, dummy words and token-edge dummy text get explicit codes.
+7.2~Rule versions|Each outcome is stored with its rules version, so it can be traced and reproduced.
+8.0~Dataset|scripts/generate_synthetic_eval.py produces 500 labeled cases.
+8.1~Composition|250 placeholder and 250 credential-shaped format fixtures. None are usable.
+8.2~Limitations|Synthetic examples are not a complete benchmark. The evaluation harness is a follow-up.
+10.2~Data exclusions|Raw values are kept out of the database, ordinary logs, exports and notices.
+12.1~Fallback|The owner's public profile email can supplement security files, or stand in when they list none.
+13.1~Configuration|Keep the email and auto-send switches off until policy is reviewed. With approval off, auto-send still needs a current local PASS.
+14.0~SMTP submission|Approved notices go to an SMTP server. SUBMITTED means it accepted the message.
+16.1~Read-only verification|The backend re-fetches the exact public commit, matches coordinates and verifies the HMAC, then calls a fixed read-only endpoint. The value is never returned or saved.
+16.2~Supported providers|13 of 20 listed: Anthropic, Cloudflare user tokens, DeepSeek, Google, GitHub, Groq, Hugging Face, Mistral, OpenAI, OpenRouter, Replicate, Stripe, Together AI.
+18.2~Post-scan workflow|Disclosure needs both email switches; the operator report needs its own. Exit code 3: a later stage failed, scan data is saved.
+19.0~Current: Windows|Task Scheduler can start python main.py schedule once at logon or startup. The process loops: scan, post-scan, wait 30 minutes.
+19.1~Planned: cloud|Cloud scheduling is planned, not implemented.
+20.2~Remaining work|Production database and auth, shared durable storage, a persistent worker and remote scheduling.`.split('\n').forEach((l) => { const [k, v] = l.split('~'), [i, j] = k.split('.'); FEATS[i][2 + +j] = v; });
+const SEQ = [[18,0],[0,3],[3,4],[4,5],[5,6],[6,9],[12,13],[13,14],[15,16]];
+const ALT = [[1,0],[2,0],[2,3],[7,6],[8,5],[8,7],[10,9],[11,9],[6,13],[14,15],[15,17],[16,17],[19,18],[20,18]];
+const REL = [...SEQ, ...ALT];
+const STATUS = { I: 'Implemented', P: 'Prototype', H: 'Partially implemented', N: 'Planned' };
+const CAPS = { 8: [['Corpus generator', 'I'], ['Evaluation harness', 'N']], 19: [['Windows Task Scheduler', 'I'], ['Completion-driven loop', 'I'], ['Cloud scheduling', 'N']], 20: [['Docker worker image', 'I'], ['Local V8 dashboard', 'P'], ['Production deployment', 'N']] };
+const TONES = ['#c9e86a', '#79cfe0', '#9fe0bd', '#b8aceb', '#eab676', '#e893ab', '#e4e8e2'];
+let shape = 0, cat = 0, chosen = 0, part = 0, turn = false, near = false;
+chips('galaxy', ['Spiral galaxy', 'Globe', 'Double helix', 'Knot'], (i) => { shape = i; });
+chips('galaxy', ['All', ...CATS], (i) => { cat = i; near = false; $('galaxy')?.home?.(); if (i) { show((i - 1) * 3); turn = true; } });
+const panel = Object.assign(document.createElement('aside'), { id: 'explorer' }), wrap = Object.assign(document.createElement('div'), { className: 'explore' });
+$('galaxy').before(wrap); const stage = Object.assign(document.createElement('div'), { className: 'stage' }), out = Object.assign(document.createElement('button'), { type: 'button', className: 'zoomout', hidden: true, innerHTML: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M8 11h6M21 21l-4.5-4.5"/></svg>Zoom out' });
+wrap.append(stage, panel); stage.append($('galaxy'), out); out.onclick = () => { overview(); $('galaxy').focus({ preventScroll: true }); };
+const press = () => [...wrap.previousElementSibling.children].forEach((b, j) => b.setAttribute('aria-pressed', j === cat));
+const dirty = () => views.forEach((v) => { v.dirty = true; });
+let picked = 0;
+const overview = () => { near = turn = false; cat = 0; show(-1); $('galaxy')?.home?.(); dirty(); };
+function show(i, s = 0) {
+  const keep = panel.contains(document.activeElement) && document.activeElement.dataset.k;
+  const refocus = () => { if (keep) (panel.querySelector(`[data-k="${keep}"]`) || panel.querySelector('button'))?.focus({ preventScroll: true }); };
+  chosen = i; part = s; panel.scrollTop = 0;
+  if (i < 0) { press(); panel.innerHTML = `<h3>Galaxy overview</h3><p>21 parts of CodeSentry in seven areas. Choose a star in the scene or a name here.</p>${CATS.map((name, k) => `<div class="area" style="--c:${TONES[k]}"><h4><i></i>${name}</h4><div class="flow">${[0, 1, 2].map((j) => `<button type="button" data-i="${k * 3 + j}" data-k="a${k * 3 + j}">${FEATS[k * 3 + j][0]}</button>`).join('')}</div></div>`).join('')}`; refocus(); return; }
+  const f = FEATS[i], n = FEATS.length, c = Math.floor(i / 3), [st, why, lim] = MORE[i], [head, body] = f[2 + s].split('|');
+  if (cat && cat !== c + 1) cat = c + 1; press();
+  const go = (j, label, k) => `<button type="button" data-i="${j}" data-k="${k}">${label}</button>`;
+  const flow = (label, list) => list.length ? `<div class="flow"><span>${label}</span>${list.map((j) => go(j, FEATS[j][0], `r${j}`)).join('')}</div>` : '';
+  panel.style.setProperty('--c', TONES[c]);
+  panel.innerHTML = `<p class="tag"><i></i>${CATS[c]}<span class="st">${STATUS[st]}</span><span>${i + 1} of ${n}</span></p><h3>${f[0]}</h3><p>${f[1]}</p>${(CAPS[i] || []).map(([a, b]) => `<p class="cap">${a}<span class="st">${STATUS[b]}</span></p>`).join('')}<div class="subs" role="group" aria-label="Sections, matching satellites 1 to 3">${[0, 1, 2].map((j) => `<button type="button" data-s="${j}" data-k="s${j}" aria-pressed="${j === s}"><b>${j + 1}</b> ${f[2 + j].split('|')[0]}</button>`).join('')}</div><div class="body" aria-live="polite"><h4>${head}</h4><p>${body}</p></div><dl><dt>Why it matters</dt><dd>${why}</dd><dt>Limitations</dt><dd>${lim}</dd></dl>${flow('Before', SEQ.filter((e) => e[1] === i).map((e) => e[0]))}${flow('After', SEQ.filter((e) => e[0] === i).map((e) => e[1]))}${flow('Related', ALT.filter((e) => e.includes(i)).map((e) => e[0] === i ? e[1] : e[0]))}<div class="row">${go((i + n - 1) % n, 'Previous', 'p')}${go((i + 1) % n, 'Next', 'n')}<button type="button" data-o="1" data-k="o">Overview</button><a href="#${LINKS[c]}">Open section</a></div><div class="all">${FEATS.map((x, j) => `<button type="button" data-i="${j}" data-k="a${j}" aria-pressed="${j === i}" style="--c:${TONES[Math.floor(j / 3)]}"><i></i>${x[0]}</button>`).join('')}</div>`;
+  refocus();
+}
+show(-1);
+panel.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) overview(); else if (b.dataset.s) show(chosen, +b.dataset.s); else { show(+b.dataset.i); turn = near = true; } dirty(); };
+const NOISE = `float H(vec3 p){ p = fract(p*.3183099+.1); p *= 17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float N(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(mix(H(i),H(i+vec3(1,0,0)),f.x),mix(H(i+vec3(0,1,0)),H(i+vec3(1,1,0)),f.x),f.y),mix(mix(H(i+vec3(0,0,1)),H(i+vec3(1,0,1)),f.x),mix(H(i+vec3(0,1,1)),H(i+1.),f.x),f.y),f.z); }
+`;
+const HOLE = NOISE + `uniform float t; varying vec3 w;
+vec3 tilt(vec3 a){ return vec3(a.x, .974*a.y - .228*a.z, .228*a.y + .974*a.z); }
+float streak(float an, float d){ vec2 q = vec2(cos(an), sin(an)); d += (N(vec3(q*2.2, d*1.6)) - .5)*.3; return N(vec3(q*1.4, d*3.5))*.47 + N(vec3(q*3.5, d*8.))*.33 + N(vec3(q*9., d*13.))*.15 + N(vec3(q*24., d*13.))*.05; }
+vec4 march(vec3 o, vec3 v){
+  float B = dot(o, v), D = B*B - dot(o, o) + 81.; if (D < 0.) return vec4(0.);
+  vec3 p = o + v*max(-B - sqrt(D), 0.), c = vec3(0.), L = cross(p, v); float a = 0., h2 = dot(L, L); bool gone = false; float glow = 0.;
+  for (int i = 0; i < 210; i++) {
+    float r = length(p);
+    if (r < 1.) { gone = true; break; }
+    if (r > 9.05 && dot(p, v) > 0.) break;
+    float dt = clamp(r*.055, .03, .6);
+    glow += exp(-abs(p.y)*5. - abs(length(p.xz) - 3.4)*.9)*dt;
+    v -= 1.5*h2*p/pow(r, 5.)*dt;
+    vec3 q = p + v*dt;
+    for (int k = -2; k <= 2; k++) {
+      float y = float(k)*.065;
+      if ((p.y - y)*(q.y - y) >= 0.) continue;
+      vec3 x = mix(p, q, (p.y - y)/(p.y - q.y)); float d = length(x.xz);
+      if (d < 2.4 || d > 8.8) continue;
+      float an = atan(x.z, x.x), om = 3.2/pow(d, 1.5), f = fract(t/14.), g = fract(t/14. + .5);
+      float s = mix(streak(an + om*f*14., d), streak(an + om*g*14. + 2.1, d + 3.7), abs(2.*f - 1.));
+      s = smoothstep(.22, .8, s);
+      float heat = pow(2.6/d, .85);
+      vec3 col = mix(mix(vec3(.2,.008,.002), vec3(.9,.11,.008), smoothstep(.32,.68,heat)), vec3(1.,.54,.24), smoothstep(.72,1.05,heat));
+      float beta = sqrt(.5/(d - 1.)), dop = sqrt(1. - beta*beta)/(1. - beta*dot(normalize(vec3(x.z, 0., -x.x)), -normalize(v)));
+      float gas = smoothstep(2.4, 2.9, d)*(1. - smoothstep(5.2, 8.8, d))*(1. - .55*(1. - smoothstep(0., .3, abs(d - 4.4))));
+      float al = clamp(gas*(.1 + 1.25*s*s), 0., 1.)*(k == 0 ? .8 : abs(k) == 1 ? .34 : .14);
+      c += (1. - a)*al*col*(.12 + 2.3*s*s)*pow(dop, 3.2)*sqrt(1. - 1./d)*(.5 + 1.6*heat*heat); a += (1. - a)*al;
+    }
+    p = q;
+  }
+  float b = sqrt(h2), e = (b - 2.66)*15.;
+  if (!gone) {
+    vec3 sd = normalize(v)*70.; float star = step(.982, H(floor(sd)))*(1. - smoothstep(0., .4, length(fract(sd) - .5)))*exp(-max(b - 2.6, 0.)*.35);
+    c += (1. - a)*star*vec3(.55,.65,.9); a += (1. - a)*star;
+  }
+  float ring = exp(-e*e)*.16; c += (1. - a)*ring*vec3(1.,.55,.22);
+  c += (1. - a)*glow*vec3(1.,.4,.1)*.03;
+  c = pow(1. - exp(-c*1.15), vec3(.4545));
+  return vec4(c, gone ? 1. : clamp(max(a + ring, max(c.r, c.b)), 0., 1.));
+}
+void main(){
+  vec3 o = tilt(cameraPosition / .5), v = tilt(normalize(w - cameraPosition)), dx = dFdx(v), dy = dFdy(v);
+  vec4 s = vec4(0.);
+  if (abs(length(cross(o, v)) - 2.7) > .45) s = march(o, v);
+  else {
+    for (int i = 0; i < 4; i++) {
+      vec2 j = i == 0 ? vec2(-.125, -.375) : i == 1 ? vec2(.375, -.125) : i == 2 ? vec2(.125, .375) : vec2(-.375, .125);
+      vec4 x = march(o, normalize(v + dx*j.x + dy*j.y)); s += vec4(x.rgb*x.a, x.a)*.25;
+    }
+    s.rgb /= max(s.a, .0001);
+  }
+  if (s.a <= 0.) discard;
+  s.rgb += (H(vec3(gl_FragCoord.xy, 1.)) - .5)/255.;
+  gl_FragColor = s;
+}
+`;
+const STARV = 'varying vec3 p, n, e; void main(){ p = normalize(position); n = normalize(normalMatrix*normal); vec4 m = modelViewMatrix*vec4(position,1.); e = -m.xyz; gl_Position = projectionMatrix*m; }';
+const STARF = NOISE + `uniform vec3 k; uniform float t, o, s; varying vec3 p, n, e;
+void main(){
+  vec3 q = p + s + vec3(0., t*.025, 0.);
+  float warp = N(q*2.5), g = N(q*9. + warp*3.)*.55 + N(q*21.)*.3 + N(q*45.)*.15;
+  float spot = smoothstep(.6, .82, N(q*3.2 + 9.)), mu = max(dot(normalize(n), normalize(e)), 0.);
+  vec3 c = k*(.2 + 2.6*g*g*g + .2*warp)*(.04 + .96*pow(mu, 1.3));
+  c = mix(c, c*.35, spot) + vec3(1.,.95,.88)*(pow(g, 4.)*mu*.8 + pow(mu, 4.)*.16) + k*pow(1. - mu, 4.)*.4;
+  gl_FragColor = vec4(c, o);
+  #include <colorspace_fragment>
+}
+`;
+view('galaxy', 20, 0.36, (root) => {
+  root.parent.background = null;
+  const tones = TONES, total = FEATS.length, glint = LIGHT ? 0x8fa8ff : 0xd4ff00;
+  const at = (s, i, n, ph = 0) => { const u = (i + 0.5) / n, R = 5.2 + 2.8 * u, arm = (i % 3) * TAU / 3 + R * 1.15 + ph, y = 1 - 2 * u, r = Math.sqrt(1 - y * y), a = i * 2.39996, q = u * TAU, h = u * 11 + (i % 2) * Math.PI, k = 5.6 + Math.cos(3 * q) * 1.1;
+    return [[R * Math.cos(arm), Math.sin(i * 1.7) * 0.3, R * Math.sin(arm)], [r * Math.cos(a) * 5.4, y * 5.4, r * Math.sin(a) * 5.4], [Math.cos(h) * 5.3, (u - 0.5) * 10, Math.sin(h) * 5.3], [k * Math.cos(2 * q), Math.sin(3 * q) * 2.2, k * Math.sin(2 * q)]][s]; };
+  const time = { value: 0 }, hole = mesh(new T.SphereGeometry(4.5, 64, 48), new T.ShaderMaterial({ uniforms: { t: time }, transparent: true, premultipliedAlpha: true, depthWrite: false, fragmentShader: HOLE, side: T.BackSide, vertexShader: 'varying vec3 w; void main(){ w = (modelMatrix*vec4(position,1.)).xyz; gl_Position = projectionMatrix*viewMatrix*vec4(w,1.); }' }), root);
+  hole.renderOrder = 1;
+  const points = (data, color, size, opacity, parent) => { const o = new T.Points(new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(data, 3)), new T.PointsMaterial({ map: dot, color, size, depthWrite: false, transparent: true, opacity })); o.frustumCulled = false; parent.add(o); return o; };
+  let rs = 1981; const rnd = () => (rs = rs * 16807 % 2147483647) / 2147483647;
+  const dc = document.createElement('canvas'); dc.width = dc.height = 64; const dx = dc.getContext('2d'), dg = dx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  [[0, 1], [0.3, 0.8], [1, 0]].forEach(([x, o]) => dg.addColorStop(x, `rgba(255,255,255,${o})`)); dx.fillStyle = dg; dx.fillRect(0, 0, 64, 64); const dot = new T.CanvasTexture(dc);
+  const sky = (n, band) => { const a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { const q = rnd() * TAU, y = band ? (rnd() + rnd() + rnd() - 1.5) * 0.14 : rnd() * 2 - 1, r = Math.sqrt(1 - y * y), d = 34 + rnd() * 40; a.set([Math.cos(q) * r * d, (y + (band ? Math.cos(q) * 0.35 : 0)) * d, Math.sin(q) * r * d], i * 3); } return a; };
+  [[1300, '#aebbd6', 0.17, 0.55], [240, '#fff1dc', 0.36, 0.75], [40, '#dbe7ff', 0.7, 0.9], [2600, '#8f93b8', 0.15, 0.3, true]].forEach(([n, c, z, o, band]) => points(sky(n, band), c, z, o, root));
+  const fc = document.createElement('canvas'); fc.width = fc.height = 128; const fx = fc.getContext('2d'), fall = fx.createRadialGradient(64, 64, 0, 64, 64, 64);
+  [[0, 0.5], [0.35, 0.12], [1, 0]].forEach(([x, o]) => fall.addColorStop(x, `rgba(255,255,255,${o})`)); fx.fillStyle = fall; fx.fillRect(0, 0, 128, 128); const glow = new T.CanvasTexture(fc);
+  const g = new T.Group(), hidden = new T.MeshBasicMaterial({ visible: false }); root.add(g);
+  const nodes = FEATS.map(([title], i) => {
+    const c = Math.floor(i / 3), n = new T.Group(), m = new T.ShaderMaterial({ uniforms: { k: { value: new T.Color(tones[c]) }, t: time, o: { value: 1 }, s: { value: i * 7.31 } }, vertexShader: STARV, fragmentShader: STARF, transparent: true }), aura = new T.Sprite(new T.SpriteMaterial({ map: glow, color: tones[c], transparent: true, depthWrite: false, blending: T.AdditiveBlending })); n.add(aura); g.add(n); n.position.set(...at(shape, i, total));
+    mesh(new T.SphereGeometry(0.23, 48, 48), m, n); const halo = mesh(new T.TorusGeometry(0.36, 0.008, 8, 80), new T.MeshBasicMaterial({ color: tones[c] }), n);
+    mesh(new T.SphereGeometry(0.5), hidden, n).userData = { tip: title, key: i, noFocus: true };
+    const label = text(title, 40, '#f4f6fa'); label.scale.set(3.4, 0.85, 1); label.position.y = 0.66; label.renderOrder = 2; n.add(label);
+    const [x, y, z] = at(0, i, total), R = Math.hypot(x, z), path = new T.LineLoop(new T.BufferGeometry().setFromPoints([...Array(160)].map((_, j) => V(Math.cos(j / 160 * TAU) * R, y, Math.sin(j / 160 * TAU) * R))), line(tones[c], 0.13)); g.add(path);
+    return { n, m, aura, halo, label, path, c, ph: 0, speed: 0.0011 };
+  });
+  const N = 3200, seed = [...Array(N * 3)].map(() => (rnd() - 0.5) * 0.5), goals = [0, 1, 2, 3].map((s) => Float32Array.from(seed, (j, k) => at(s, Math.floor(k / 3), N)[k % 3] + j));
+  const cloud = points(goals[shape].slice(), glint, 0.042, 0.55, g), dust = cloud.geometry;
+  const links = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(REL.length * 6, 3)), line(0xffffff, 0.38)); links.frustumCulled = false; g.add(links);
+  const orbit = new T.Group(); g.add(orbit); mesh(new T.TorusGeometry(1, 0.008, 8, 96), metal(), orbit).rotation.x = FLAT - 0.45;
+  orbit.scale.setScalar(1.35); let named = -1;
+  const sats = [0, 1, 2].map((j) => { const s = new T.Group(); orbit.add(s); const skin = std(0x8f99a6, { metalness: 0.65, roughness: 0.35 }), body = mesh(new T.SphereGeometry(j === 2 ? 0.07 : 0.1, 32, 32), skin, s);
+    if (j === 0) s.add(new T.LineSegments(new T.EdgesGeometry(new T.IcosahedronGeometry(0.17)), line(0xdfe6ef, 0.7)));
+    if (j === 1) [0.16, 0.2].forEach((r) => { mesh(new T.TorusGeometry(r, 0.006, 8, 64), skin, s).rotation.x = 1.25; });
+    if (j === 2) [-1, 1].forEach((x) => { mesh(new T.BoxGeometry(0.14, 0.09, 0.008), std(0x2a4a7a, { metalness: 0.7, roughness: 0.3 }), s, x * 0.17); mesh(new T.BoxGeometry(0.08, 0.008, 0.008), skin, s, x * 0.07); });
+    const hit = mesh(new T.SphereGeometry(0.3), hidden, s); hit.userData = { tip: '', key: `s${j}`, noFocus: true }; const tag = new T.Group(); tag.position.y = -0.27; s.add(tag); return { s, hit, body, tag }; });
+  const tether = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(18, 3)), line(0xffffff, 0.22)); tether.frustumCulled = false; orbit.add(tether);
+  let spin = 0; const tmp = V(0, 0, 0), ring = orbit.children[0], wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  return (t, paused, m) => {
+    const still = paused || m.over || near, ease = paused ? 1 : 0.06, p = dust.attributes.position.array, to = goals[shape];
+    if (!paused) time.value = t;
+    for (let i = 0; i < p.length; i++) p[i] += (to[i] - p[i]) * ease; dust.attributes.position.needsUpdate = true;
+    if (shape) cloud.rotation.y *= 0.92; else if (!still) cloud.rotation.y -= 0.0011;
+    out.hidden = !near;
+    const gap = near ? nodes[chosen].n.getWorldPosition(tmp).distanceTo(m.ray.origin) : 0;
+    nodes.forEach((o, i) => { const on = i === chosen, dim = near ? !on : cat && o.c !== cat - 1; if (!still) o.ph += o.speed; o.n.position.lerp(V(...at(shape, i, total, o.ph)), ease); o.m.uniforms.o.value = dim ? 0.15 : 1; o.aura.material.opacity = dim ? 0.08 : on ? 1 : 0.6; o.aura.scale.setScalar(on ? 1.3 : 0.95); o.n.scale.setScalar(on ? (near ? 1.7 : 1.4) : m.hot === i ? 1.15 : 1); o.n.visible = !near || on || o.n.getWorldPosition(tmp).distanceTo(m.ray.origin) > gap + 0.5; o.halo.visible = on; o.halo.rotation.y = t * 2; o.label.visible = near ? on : on || cat === o.c + 1; const f = on && near ? 0.42 : 1; o.label.scale.set(3.4 * f, 0.85 * f, 1); o.label.position.y = on && near ? 0.52 : 0.66; o.path.visible = !near && !shape && !!cat && !dim; });
+    const lp = links.geometry.attributes.position;
+    REL.forEach(([x, y], i) => { const a = nodes[x].n.position, b = x === chosen || y === chosen ? nodes[y].n.position : a; lp.setXYZ(i * 2, a.x, a.y, a.z); lp.setXYZ(i * 2 + 1, b.x, b.y, b.z); }); lp.needsUpdate = true;
+    if (!still) { spin += 0.008; if (turn) { const q = nodes[chosen].n.position, d = Math.atan2(m.ray.origin.x, m.ray.origin.z) - Math.atan2(q.x, q.z) - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * 0.05; } else if (shape) g.rotation.y += 0.002; }
+    orbit.visible = chosen >= 0; if (chosen < 0) { sats.forEach(({ hit }) => { hit.userData.tip = ''; }); return null; }
+    orbit.position.copy(nodes[chosen].n.position);
+    links.visible = !near; orbit.rotation.y = wrapA(m.az - g.rotation.y) * m.k; ring.rotation.x = FLAT - 0.45 * (1 - m.k);
+    if (named !== chosen) { named = chosen; sats.forEach(({ tag }, j) => { tag.children.forEach((l) => { l.material.map.dispose(); l.material.dispose(); }); tag.clear(); const l = text(`${j + 1}  ${FEATS[chosen][2 + j].split('|')[0]}`, 34, '#f4f6fa'); l.scale.set(2, 0.5, 1); l.renderOrder = 3; l.material.depthTest = false; tag.add(l); }); }
+    const tone = tones[Math.floor(chosen / 3)], tp = tether.geometry.attributes.position;
+    sats.forEach(({ s, hit, body }, j) => { const a = spin + j * TAU / 3, on = j === part; const free = Math.atan2(Math.cos(a), Math.sin(a) * 0.9), set = [-2.094, 2.094, 0][j] + (paused ? 0 : Math.sin(t * 0.4) * 0.07), q = free + wrapA(set - free) * m.k; s.position.set(Math.sin(q), Math.sin(a) * 0.435 * (1 - m.k), Math.cos(q) * (1 - 0.1 * (1 - m.k))); s.scale.setScalar(on ? 1.35 : 1); body.material.color.set(on ? tone : 0x9aa3ad); body.material.emissive.set(on ? tone : 0x000000); body.material.emissiveIntensity = 0.45; body.rotation.y = spin * 2; tp.setXYZ(j * 2 + 1, s.position.x, s.position.y, s.position.z); hit.userData.tip = FEATS[chosen][2 + j].split('|')[0]; }); tp.needsUpdate = true;
+    return near ? nodes[chosen].n : null;
+  };
+}, (k) => { if (typeof k === 'string') show(chosen, +k[1]); else { picked = performance.now(); show(k); turn = near = true; } dirty(); });
+$('galaxy')?.addEventListener('dblclick', () => { if (performance.now() - picked > 700) overview(); });
+$('galaxy')?.addEventListener('keydown', (e) => { if (e.key === 'Escape') overview(); });
+
+/* Milestones: segmented gyroscope */
+const KEYS = [['total_scans', 'Scan runs'], ['total_findings', 'Candidate findings'], ['recent_scans', 'Scans, last 24h'], ['recent_findings', 'Candidates, last 24h']];
+let focus = 0, level = false;
+chips('rings', ['All', ...KEYS.map((k) => k[1])], (i) => { focus = i; });
+chips('rings', ['Gyroscope', 'Level'], (i) => { level = !!i; });
+view('rings', 19, 0.75, (root) => {
+  const legend = [];
+  const items = KEYS.map(([k, name], i) => {
+    const v = data() ? num(data().stats[k]) : 0, goal = [50, 100, 500, 1000, 5000, 10000, 50000, 100000, 1e6].find((x) => x > v) || v * 2, R = 5.3 - i * 1.1;
+    const pivot = new T.Group(), disc = new T.Group(); pivot.add(disc); root.add(pivot);
+    const on = lit(HUES[i]), off = std(OFF), rail = metal(); [on, off, rail].forEach((m) => { m.transparent = true; });
+    hoop(R - 0.27, 0.035, rail, disc); hoop(R + 0.27, 0.035, rail, disc);
+    for (let j = 0; j < 72; j++) { const q = j / 72 * TAU, s = box(R * TAU / 72 * 0.68, 0.2, 0.36, j < Math.round(v / goal * 72) ? on : off, disc, Math.cos(q) * R, 0, Math.sin(q) * R); s.rotation.y = -q - FLAT; }
+    [-1, 1].forEach((s) => { cyl(0.1, 0.5, rail, disc, s * (R + 0.45), 0, 0, 24).rotation.z = FLAT; });
+    hoop(R, 0.28, new T.MeshBasicMaterial({ visible: false }), disc).userData = { tip: `${name}: ${say(v)} of ${goal.toLocaleString()}. Click to isolate.`, key: i + 1, noFocus: true };
+    const big = text(v ? `about ${Math.round(v / goal * 100)}%` : say(v), 72, `#${HUES[i].toString(16).padStart(6, '0')}`); big.scale.set(6, 1.5, 1); big.visible = false; root.add(big);
+    legend.push(`<li><i style="background:#${HUES[i].toString(16).padStart(6, '0')}"></i>${name}<b>${say(v)} / ${goal.toLocaleString()}${v ? ` (about ${Math.round(v / goal * 100)}%)` : ''}</b></li>`);
+    return [pivot, disc, [on, off, rail], big];
+  });
+  $('ring-legend').innerHTML = legend.join('');
+  const gem = mesh(new T.OctahedronGeometry(0.62), lit(VOLT), root), cage = new T.LineSegments(new T.EdgesGeometry(new T.IcosahedronGeometry(1)), line(CYAN, 0.8)); root.add(cage); ticks(5.8, 120, root, 0);
+  return (t) => {
+    gem.rotation.y = t; cage.rotation.set(t * 0.4, -t * 0.6, 0);
+    gem.visible = cage.visible = !focus;
+    items.forEach(([pivot, disc, mats, big], i) => { big.visible = focus === i + 1;
+      const k = level ? 0 : 0.6;
+      pivot.rotation.x += (Math.sin(t * 0.45 + i) * k - pivot.rotation.x) * 0.06; pivot.rotation.z += (Math.cos(t * 0.35 + i * 2) * k - pivot.rotation.z) * 0.06;
+      disc.rotation.y = t * (0.2 + i * 0.1) * (i % 2 ? -1 : 1);
+      mats.forEach((m) => { m.opacity = !focus || focus === i + 1 ? 1 : 0.12; });
+    });
+  };
+}, (k) => $('rings').parentElement.querySelectorAll('.chips button')[k].click());
+
+/* Pipeline: one model per stage on a glass conduit */
+let selected = 0, tour = 0;
+chips('pipeline', ['Manual', 'Auto tour'], (i) => { clearInterval(tour); tour = i ? setInterval(() => window.csPick((selected + 1) % 6), 2600) : 0; });
+const ext = (shape, d, m, p, x = 0, y = 0, z = 0) => { const geo = new T.ExtrudeGeometry(shape, { depth: d, bevelSize: 0.025, bevelThickness: 0.035, bevelSegments: 8, curveSegments: 48 }); geo.translate(0, 0, -d / 2); return mesh(geo, m, p, x, y, z); };
+const slab = (w, h, d, r, m, p, x, y, z) => { const s = new T.Shape(), a = w / 2, b = h / 2; s.moveTo(r - a, -b); s.lineTo(a - r, -b); s.quadraticCurveTo(a, -b, a, r - b); s.lineTo(a, b - r); s.quadraticCurveTo(a, b, a - r, b); s.lineTo(r - a, b); s.quadraticCurveTo(-a, b, -a, b - r); s.lineTo(-a, r - b); s.quadraticCurveTo(-a, -b, r - a, -b); return ext(s, d, m, p, x, y, z); };
+const shield = (k) => { const s = new T.Shape(); s.moveTo(0, 0.72 * k); s.quadraticCurveTo(0.3 * k, 0.52 * k, 0.62 * k, 0.5 * k); s.quadraticCurveTo(0.62 * k, -0.35 * k, 0, -0.72 * k); s.quadraticCurveTo(-0.62 * k, -0.35 * k, -0.62 * k, 0.5 * k); s.quadraticCurveTo(-0.3 * k, 0.52 * k, 0, 0.72 * k); return s; };
+const ring = (R, t, m, p, x = 0, y = 0, z = 0) => mesh(new T.TorusGeometry(R, t, 32, 128), m, p, x, y, z);
+const MODELS = [
+  (g, a, b) => { ring(0.48, 0.1, b, g, -0.12, 0.14); ring(0.36, 0.025, a, g, -0.12, 0.14, 0.08); mesh(new T.CircleGeometry(0.42, 64), glass(), g, -0.12, 0.14); cyl(0.08, 0.65, b, g, 0.4, -0.38, 0).rotation.z = 0.78; cyl(0.13, 0.38, a, g, 0.52, -0.5, 0).rotation.z = 0.78; },
+  (g, a, b) => [-0.38, 0, 0.38].forEach((y) => { slab(1.1, 0.27, 0.6, 0.08, b, g, 0, y); [-0.4, -0.27, -0.14].forEach((x) => mesh(new T.SphereGeometry(0.038, 16, 16), a, g, x, y, 0.35)); slab(0.42, 0.05, 0.02, 0.02, a, g, 0.24, y, 0.34); }),
+  (g, a, b) => { slab(0.66, 0.66, 0.2, 0.1, b, g); slab(0.32, 0.32, 0.06, 0.06, a, g, 0, 0, 0.15); [-0.2, 0, 0.2].forEach((q) => [-1, 1].forEach((s) => { cyl(0.025, 0.2, a, g, q, s * 0.45, 0); cyl(0.025, 0.2, a, g, s * 0.45, q, 0).rotation.z = FLAT; })); ring(0.72, 0.014, a, g); g.userData.scan = box(1.1, 0.025, 0.5, a, g); },
+  (g, a, b) => { slab(0.86, 1.14, 0.1, 0.1, b, g); [0.34, 0.14, -0.06].forEach((y, i) => slab(0.58 - i * 0.09, 0.065, 0.03, 0.025, a, g, -i * 0.045, y, 0.1)); ring(0.23, 0.04, a, g, 0.28, -0.36, 0.17); box(0.06, 0.15, 0.06, a, g, 0.22, -0.38, 0.17).rotation.z = 0.8; box(0.06, 0.25, 0.06, a, g, 0.32, -0.35, 0.17).rotation.z = -0.7; },
+  (g, a, b) => { ext(shield(1), 0.2, b, g); ext(shield(0.72), 0.08, a, g, 0, 0, 0.14); cyl(0.11, 0.08, b, g, 0, 0.08, 0.23).rotation.x = FLAT; slab(0.09, 0.26, 0.05, 0.03, b, g, 0, -0.1, 0.23); },
+  (g, a, b) => { slab(1.18, 0.8, 0.14, 0.09, b, g); [-1, 1].forEach((s) => { box(0.7, 0.045, 0.04, a, g, s * 0.27, 0.12, 0.13).rotation.z = s * 0.55; box(0.48, 0.03, 0.03, a, g, s * 0.36, -0.2, 0.13).rotation.z = -s * 0.55; }); mesh(new T.SphereGeometry(0.15, 32, 32), a, g, 0.57, 0.4, 0.1); ring(0.23, 0.015, a, g, 0.57, 0.4, 0.1); },
+];
+view('pipeline', 22, 0.3, (root) => {
+  const names = ['Search', 'Fetch', 'Detect', 'Review', 'Protect', 'Notify'];
+  const at = names.map((_, i) => V((i - 2.5) * 2.8, Math.sin(i * 1.15) * 0.6, Math.sin(i * 1.25) * 1.5)), curve = new T.CatmullRomCurve3(at);
+  mesh(new T.TubeGeometry(curve, 400, 0.2, 48), glass(), root, 0, -1.3); mesh(new T.TubeGeometry(curve, 400, 0.03, 24), lit(CYAN), root, 0, -1.3);
+  const stations = names.map((name, i) => {
+    const g = new T.Group(), model = new T.Group(); g.position.copy(at[i]); root.add(g); g.add(model); model.position.y = 0.3;
+    MODELS[i](model, lit(VOLT), metal());
+    cyl(0.95, 0.22, metal(), g, 0, -1.3, 0, 6); cyl(1.14, 0.08, metal(), g, 0, -1.47, 0, 6); bolts(0.99, 12, g, -1.41); ticks(1.18, 50, g, -1.42); const collar = hoop(1.05, 0.03, lit(VOLT), g, -1.3);
+    mesh(new T.SphereGeometry(1.1), new T.MeshBasicMaterial({ visible: false }), g, 0, 0.3).userData = { tip: `${name}: click for details`, key: i };
+    const label = text(name, 52); label.position.y = 2; g.add(label);
+    return [model, collar];
+  });
+  const packet = new T.OctahedronGeometry(0.13), skin = lit(VOLT), packets = [...Array(10)].map(() => mesh(packet, skin, root));
+  return (t) => {
+    packets.forEach((m, i) => { m.position.copy(curve.getPoint((t * 0.07 + i / 10) % 1)); m.position.y -= 1.3; m.rotation.y = t * 2; });
+    stations.forEach(([model, collar], i) => { const on = i === selected; collar.visible = on; model.scale.setScalar(on ? 1.3 : 0.95); model.rotation.y = on ? t * 0.9 : Math.sin(t * 0.5 + i) * 0.35; model.position.y = 0.3 + Math.sin(t * 1.2 + i) * 0.08; const s = model.userData.scan; if (s) s.position.y = Math.sin(t * 2) * 0.5; });
+    return tour ? stations[selected][0] : null;
+  };
+}, (i) => window.csPick(i));
+
+document.addEventListener('cs-theme', () => { theme(); views.forEach((v) => v.rebuild()); });
+let shown = '';
+document.addEventListener('cs-data', () => { const k = JSON.stringify([window.csData.trend, KEYS.map(([n]) => window.csData.stats[n])]); if (k !== shown) { shown = k; views.forEach((v) => v.rebuild()); } });
+document.addEventListener('cs-step', (e) => { selected = e.detail; views.forEach((v) => { v.dirty = true; }); });
+(function loop() { views.forEach((v) => v.tick()); requestAnimationFrame(loop); })();
+})();

@@ -1,0 +1,12 @@
+{
+  "service": "example-api",
+  "credentials": {
+    "api_key": "SYNTHETIC_STRUCTURED_JSON_KEY_DO_NOT_USE_001",
+    "secret_token": "SYNTHETIC_STRUCTURED_JSON_TOKEN_DO_NOT_USE_002"
+  },
+  "nested": {
+    "deep": {
+      "password": "SYNTHETIC_NESTED_PASSWORD_DO_NOT_USE_003"
+    }
+  }
+}

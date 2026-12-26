@@ -1,0 +1,99 @@
+{
+  "rules": [
+    {
+      "name": "secret_config_names",
+      "tier": 0,
+      "type": "basename",
+      "patterns": [
+        ".env",
+        ".env.*",
+        ".envrc",
+        "credentials*",
+        "secrets*",
+        "id_rsa",
+        "id_dsa",
+        "id_ecdsa",
+        "id_ed25519",
+        ".netrc",
+        ".npmrc",
+        ".pypirc",
+        ".dockercfg",
+        ".git-credentials",
+        "*.pem",
+        "*.key",
+        "*.p12",
+        "*.pfx",
+        "*.jks",
+        "*.keystore",
+        "*.tfvars",
+        "service-account*.json"
+      ]
+    },
+    {
+      "name": "secret_keywords_basename",
+      "tier": 0,
+      "type": "basename_contains",
+      "keywords": ["secret", "credential", "password", "passwd", "token", "apikey", "api_key", "private_key"]
+    },
+    {
+      "name": "structured_config",
+      "tier": 1,
+      "type": "extension",
+      "extensions": [".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".properties", ".xml", ".plist"]
+    },
+    {
+      "name": "config_deploy_dirs",
+      "tier": 2,
+      "type": "path_segment",
+      "segments": ["config/", "configs/", "conf/", "settings/", "secrets/", "deploy/", "deployment/", "infra/", "infrastructure/", "k8s/", "kubernetes/", "helm/", "ansible/", "terraform/"]
+    },
+    {
+      "name": "ci_cd_workflows",
+      "tier": 3,
+      "type": "path_segment",
+      "segments": [".github/workflows/", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/", "azure-pipelines", "cloudbuild", "buildspec"]
+    },
+    {
+      "name": "docker_deploy",
+      "tier": 3,
+      "type": "basename",
+      "patterns": ["Dockerfile*", "docker-compose*", "Procfile", "Makefile"]
+    },
+    {
+      "name": "deploy_scripts",
+      "tier": 3,
+      "type": "basename",
+      "patterns": ["deploy*", "build*", "release*"]
+    },
+    {
+      "name": "script_extensions",
+      "tier": 3,
+      "type": "extension",
+      "extensions": [".sh", ".ps1", ".bat", ".cmd"]
+    },
+    {
+      "name": "source_extensions",
+      "tier": 4,
+      "type": "extension",
+      "extensions": [".py", ".js", ".ts", ".jsx", ".tsx", ".java", ".go", ".rb", ".php", ".cs", ".c", ".cpp", ".h", ".rs", ".kt", ".swift", ".scala", ".sql", ".lua", ".r", ".pl"]
+    },
+    {
+      "name": "test_dirs",
+      "tier": 4,
+      "type": "path_segment",
+      "segments": ["tests/", "test/", "__tests__/"]
+    },
+    {
+      "name": "lockfile",
+      "tier": 5,
+      "type": "basename",
+      "patterns": ["package-lock.json", "yarn.lock", "pnpm-lock.yaml", "poetry.lock", "Cargo.lock", "go.sum", "Gemfile.lock", "composer.lock"]
+    },
+    {
+      "name": "docs",
+      "tier": 5,
+      "type": "extension",
+      "extensions": [".md", ".txt", ".rst", ".html"]
+    }
+  ]
+}

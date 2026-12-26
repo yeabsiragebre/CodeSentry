@@ -1,0 +1,251 @@
+[
+  {
+    "file": "true_secrets/single_line/api_key_assignment.py",
+    "label": "TRUE_SECRET",
+    "category": "api_key",
+    "description": "Synthetic API key assignment"
+  },
+  {
+    "file": "true_secrets/single_line/token_assignment.py",
+    "label": "TRUE_SECRET",
+    "category": "access_token",
+    "description": "Synthetic access token and GitHub token"
+  },
+  {
+    "file": "true_secrets/single_line/class_attribute.py",
+    "label": "TRUE_SECRET",
+    "category": "class_attribute",
+    "description": "Synthetic credentials as class attributes"
+  },
+  {
+    "file": "true_secrets/single_line/env_vars.py",
+    "label": "TRUE_SECRET",
+    "category": "environment_variable",
+    "description": "Synthetic environment variable assignments"
+  },
+  {
+    "file": "true_secrets/single_line/jwt_token.py",
+    "label": "TRUE_SECRET",
+    "category": "jwt_token",
+    "description": "Synthetic JWT secret and bearer token"
+  },
+  {
+    "file": "true_secrets/single_line/dictionary_secret.py",
+    "label": "TRUE_SECRET",
+    "category": "dictionary",
+    "description": "Synthetic secrets in dictionary structures"
+  },
+  {
+    "file": "true_secrets/single_line/database_connection.py",
+    "label": "TRUE_SECRET",
+    "category": "database_credentials",
+    "description": "Synthetic database passwords and connection strings"
+  },
+  {
+    "file": "true_secrets/single_line/slack_webhook.py",
+    "label": "TRUE_SECRET",
+    "category": "webhook",
+    "description": "Synthetic Slack webhook URL and token"
+  },
+  {
+    "file": "true_secrets/single_line/aws_credentials.py",
+    "label": "TRUE_SECRET",
+    "category": "aws_credentials",
+    "description": "Synthetic AWS access key and secret"
+  },
+  {
+    "file": "true_secrets/single_line/stripe_keys.py",
+    "label": "TRUE_SECRET",
+    "category": "stripe_keys",
+    "description": "Synthetic Stripe API keys"
+  },
+  {
+    "file": "true_secrets/single_line/secret_in_function_call.py",
+    "label": "TRUE_SECRET",
+    "category": "function_argument",
+    "description": "Synthetic secret passed to function/client initialization"
+  },
+  {
+    "file": "true_secrets/multiline/multiline_config.py",
+    "label": "TRUE_SECRET",
+    "category": "multiline_config",
+    "description": "Synthetic multiline configuration with embedded secret",
+    "multiline": true
+  },
+  {
+    "file": "true_secrets/multiline/rsa_private_key.pem",
+    "label": "TRUE_SECRET",
+    "category": "private_key",
+    "description": "Synthetic RSA private key in PEM format",
+    "multiline": true
+  },
+  {
+    "file": "true_secrets/multiline/multiline_json.json",
+    "label": "TRUE_SECRET",
+    "category": "json_credentials",
+    "description": "Synthetic multiline JSON credentials",
+    "multiline": true
+  },
+  {
+    "file": "true_secrets/multiline/certificate.crt",
+    "label": "TRUE_SECRET",
+    "category": "certificate",
+    "description": "Synthetic certificate",
+    "multiline": true
+  },
+  {
+    "file": "true_secrets/multiline/pem_style_key.pem",
+    "label": "TRUE_SECRET",
+    "category": "private_key",
+    "description": "Synthetic PEM-style private key",
+    "multiline": true
+  },
+  {
+    "file": "true_secrets/structured/config.ini",
+    "label": "TRUE_SECRET",
+    "category": "ini_config",
+    "description": "Synthetic credentials in INI format",
+    "structured": true
+  },
+  {
+    "file": "true_secrets/structured/nested_python.py",
+    "label": "TRUE_SECRET",
+    "category": "nested_dict",
+    "description": "Synthetic nested Python configuration with credentials",
+    "structured": true
+  },
+  {
+    "file": "true_secrets/structured/nested_yaml.yaml",
+    "label": "TRUE_SECRET",
+    "category": "yaml_config",
+    "description": "Synthetic nested YAML configuration with credentials",
+    "structured": true
+  },
+  {
+    "file": "true_secrets/structured/nested_json.json",
+    "label": "TRUE_SECRET",
+    "category": "json_config",
+    "description": "Synthetic nested JSON configuration with credentials",
+    "structured": true
+  },
+  {
+    "file": "true_secrets/structured/config.toml",
+    "label": "TRUE_SECRET",
+    "category": "toml_config",
+    "description": "Synthetic credentials in TOML format",
+    "structured": true
+  },
+  {
+    "file": "false_positives/placeholders/common_placeholders.py",
+    "label": "PLACEHOLDER",
+    "category": "placeholder",
+    "description": "Common placeholder values like YOUR_API_KEY_HERE"
+  },
+  {
+    "file": "false_positives/placeholders/generic_values.py",
+    "label": "PLACEHOLDER",
+    "category": "placeholder",
+    "description": "Generic placeholder values like example, dummy, test"
+  },
+  {
+    "file": "false_positives/placeholders/mixed_case.py",
+    "label": "PLACEHOLDER",
+    "category": "placeholder",
+    "description": "Mixed case placeholder variations"
+  },
+  {
+    "file": "false_positives/placeholders/template_style.py",
+    "label": "PLACEHOLDER",
+    "category": "placeholder",
+    "description": "Template-style placeholders with angle brackets and curly braces"
+  },
+  {
+    "file": "false_positives/documentation/api_guide.md",
+    "label": "DOCUMENTATION",
+    "category": "documentation",
+    "description": "API configuration guide with example placeholders"
+  },
+  {
+    "file": "false_positives/documentation/tutorial.py",
+    "label": "DOCUMENTATION",
+    "category": "documentation",
+    "description": "Tutorial code showing placeholder usage"
+  },
+  {
+    "file": "false_positives/documentation/example_code.py",
+    "label": "DOCUMENTATION",
+    "category": "documentation",
+    "description": "Documentation example showing how to use API keys"
+  },
+  {
+    "file": "false_positives/tests/test_credentials.py",
+    "label": "TEST_VALUE",
+    "category": "test_fixture",
+    "description": "Test fixtures with mock/test-only credentials"
+  },
+  {
+    "file": "false_positives/tests/mock_setup.py",
+    "label": "TEST_VALUE",
+    "category": "test_fixture",
+    "description": "Mock setup for unit tests"
+  },
+  {
+    "file": "false_positives/tests/pytest_fixtures.py",
+    "label": "TEST_VALUE",
+    "category": "test_fixture",
+    "description": "Pytest fixtures with test-only values"
+  },
+  {
+    "file": "false_positives/random_strings/hashes.py",
+    "label": "RANDOM_STRING",
+    "category": "hash_checksum",
+    "description": "Checksums and hashes that are not secrets"
+  },
+  {
+    "file": "false_positives/random_strings/uuid_base64.py",
+    "label": "RANDOM_STRING",
+    "category": "identifier",
+    "description": "UUID-like and base64-like identifiers that are not secrets"
+  },
+  {
+    "file": "false_positives/random_strings/high_entropy.py",
+    "label": "RANDOM_STRING",
+    "category": "identifier",
+    "description": "High-entropy random strings that are NOT credentials"
+  },
+  {
+    "file": "false_positives/structured/empty_values.json",
+    "label": "STRUCTURAL_FALSE_POSITIVE",
+    "category": "empty_null",
+    "description": "JSON with sensitive field names but empty/placeholder values",
+    "structured": true
+  },
+  {
+    "file": "false_positives/structured/placeholder_values.toml",
+    "label": "STRUCTURAL_FALSE_POSITIVE",
+    "category": "placeholder",
+    "description": "TOML with sensitive field names but placeholder values",
+    "structured": true
+  },
+  {
+    "file": "false_positives/structured/empty_values.ini",
+    "label": "STRUCTURAL_FALSE_POSITIVE",
+    "category": "empty_placeholder",
+    "description": "INI with sensitive field names but empty/placeholder values",
+    "structured": true
+  },
+  {
+    "file": "false_positives/structured/empty_values.yaml",
+    "label": "STRUCTURAL_FALSE_POSITIVE",
+    "category": "empty_null",
+    "description": "YAML with sensitive field names but empty/null values",
+    "structured": true
+  },
+  {
+    "file": "false_positives/structured/placeholder_nested.py",
+    "label": "STRUCTURAL_FALSE_POSITIVE",
+    "category": "placeholder",
+    "description": "Nested Python structure with sensitive field names but placeholder values",
+    "structured": true
+  }
+]

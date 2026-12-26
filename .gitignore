@@ -1,0 +1,50 @@
+# Python bytecode, environments, and tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+.ruff_cache/
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+
+# Local state, databases, logs, and generated scan output
+data/*
+!data/.gitkeep
+!data/evaluation/
+data/evaluation/generated-v2/
+data/evaluation/*benchmark*.json
+data/evaluation/*checkpoint*.json
+data/evaluation/ai-review-v2-*.json
+data/evaluation/ai-review-local-dev.json
+data/evaluation/fast-review-50-dev-report.json
+data/evaluation/fast-review-all-dev-report.json
+config/*
+!config/.gitkeep
+*.log
+findings-*.csv
+findings-*.json
+report*.html
+validation/results/
+validation/review.csv
+
+# Temporary artifacts and editor/OS files
+artifacts/
+.pytest_bg/
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db

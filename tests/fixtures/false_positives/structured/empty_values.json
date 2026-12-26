@@ -1,0 +1,11 @@
+{
+  "credentials": {
+    "api_key": null,
+    "secret_token": "",
+    "password": "example"
+  },
+  "config": {
+    "token": "test",
+    "secret": "not-a-real-secret"
+  }
+}

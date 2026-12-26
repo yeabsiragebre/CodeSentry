@@ -1,0 +1,8 @@
+credentials:
+  api_key: null
+  secret_token: ""
+  password: "placeholder"
+
+database:
+  password: "example"
+  encryption_key: "test"
