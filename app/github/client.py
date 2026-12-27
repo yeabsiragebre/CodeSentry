@@ -57,14 +57,14 @@ class GitHubClient:
         """Initialize GitHub client.
 
         Args:
-            token: GitHub personal access token (or from GITHUB_TOKEN env var)
+            token: GitHub personal access token (or from CODESENTRY_GITHUB_TOKEN)
             base_url: GitHub API base URL (for testing)
             timeout: Request timeout in seconds
             budget: Optional request budget for limiting API usage
             transport: Optional httpx transport (for testing)
             sleep: Optional sleep function for Retry-After handling (for testing)
         """
-        self.token = token or os.getenv("GITHUB_TOKEN")
+        self.token = token or os.getenv("CODESENTRY_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN")
         self.base_url = base_url.rstrip("/")
         self.timeout = timeout
         self.budget = budget

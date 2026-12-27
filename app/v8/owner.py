@@ -107,7 +107,12 @@ def _require_interactive_owner_session(user: dict[str, Any]) -> None:
 
 def _owner_github_client():
     """Build a short-lived API client without exposing configured tokens."""
-    tokens = disclosure_setting("GITHUB_TOKENS") or disclosure_setting("GITHUB_TOKEN")
+    tokens = (
+        disclosure_setting("CODESENTRY_GITHUB_TOKENS")
+        or disclosure_setting("GITHUB_TOKENS")
+        or disclosure_setting("CODESENTRY_GITHUB_TOKEN")
+        or disclosure_setting("GITHUB_TOKEN")
+    )
     if not tokens:
         raise RuntimeError("GitHub API credentials are not configured")
     return create_multi_account_client(tokens=tokens)
@@ -769,7 +774,10 @@ def owner_findings(
     result = []
     fingerprint_key_available = bool(disclosure_setting("CODESENTRY_FINGERPRINT_KEY"))
     github_token_available = bool(
-        disclosure_setting("GITHUB_TOKENS") or disclosure_setting("GITHUB_TOKEN")
+        disclosure_setting("CODESENTRY_GITHUB_TOKENS")
+        or disclosure_setting("GITHUB_TOKENS")
+        or disclosure_setting("CODESENTRY_GITHUB_TOKEN")
+        or disclosure_setting("GITHUB_TOKEN")
     )
     for row in cur.fetchall():
         item = dict(zip(cols, row))

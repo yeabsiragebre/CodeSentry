@@ -151,9 +151,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         finally:
             conn.close()
 
-    token = os.environ.get("GITHUB_TOKEN")
-    if not token and not os.environ.get("GITHUB_TOKENS"):
-        print("GITHUB_TOKEN or GITHUB_TOKENS is required.", file=sys.stderr)
+    token = os.environ.get("CODESENTRY_GITHUB_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    tokens = os.environ.get("CODESENTRY_GITHUB_TOKENS") or os.environ.get("GITHUB_TOKENS")
+    if not token and not tokens:
+        print("CODESENTRY_GITHUB_TOKEN or CODESENTRY_GITHUB_TOKENS is required.", file=sys.stderr)
         return 1
 
     try:

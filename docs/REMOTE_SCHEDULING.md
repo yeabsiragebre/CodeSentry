@@ -21,19 +21,19 @@ documented in `.env.example`.
 The scan timeout applies to scanner work. The host must allow additional time
 for local review, disclosure/report work, and shutdown. A partial run remains
 partial; exiting the scan process does not prove complete GitHub coverage.
-Partial tasks stay in SQLite for audit. A new scheduled window does not mean
+Partial tasks stay in the configured database for audit. A new scheduled window does not mean
 all failed detail requests from the previous window were repaired.
 
 SQLite file locks prevent overlap only when processes share a filesystem. When
-`DATABASE_URL` is configured, CodeSentry uses PostgreSQL advisory locks for the
+`CODESENTRY_DATABASE_URL` (or legacy `DATABASE_URL`) is configured, CodeSentry uses PostgreSQL advisory locks for the
 scanner and scheduler so separate hosts coordinate against the same database.
 Run exactly one scheduler under a supervisor as the normal operating shape;
 the advisory locks provide a second guard against accidental duplicates.
 
 ## Storage and deployment boundary
 
-SQLite remains the local default. Set the pooled Neon `DATABASE_URL` for
-runtime web and worker processes; use `DATABASE_URL_UNPOOLED` for the one-time
+SQLite remains the local default. Set the pooled Neon `CODESENTRY_DATABASE_URL` for
+runtime web and worker processes; use `CODESENTRY_DATABASE_URL_UNPOOLED` for the one-time
 data migration and PostgreSQL advisory locks. `scripts/migrate_sqlite_to_postgres.py`
 copies the current schema-v19 SQLite database into an empty Neon database in
 foreign-key order and verifies row counts. The migration is resumable, refuses
@@ -45,18 +45,18 @@ proof of a production cloud scan service. Cloud platforms should inject GitHub,
 SMTP, and database credentials through their secret manager. Do not bake
 tokens into the image or `.env` file.
 
-Vercel should host the web interface and small API/trigger requests, not the
-multi-hour scanner loop. Its schedule or API layer can enqueue durable work,
-but the worker should run on a persistent service capable of staying alive
-between cycles. If the platform only provides finite jobs, a durable workflow
-must launch the next job after the previous job and its post-scan stages finish,
-then wait 30 minutes. A fixed cron schedule cannot express exact
-completion-relative timing.
+Vercel hosts the web interface and short API requests, not the multi-hour
+scanner loop. The repository's GitHub Actions workflow runs one bounded scan
+cycle per job and dispatches the next job 30 minutes after scan and post-scan
+work complete. This completion-driven loop is separate from the Vercel web
+process. The worker writes directly to the shared Neon database during a scan;
+it does not snapshot local SQLite to Neon after the run.
 
 ## Recommended production shape
 
-1. Run the Python scanner in a persistent worker service, with one active
-   scheduler instance. Supervise restarts and alert on process exits.
+1. Configure the GitHub Actions `production` environment and start one workflow
+   loop. The workflow and PostgreSQL advisory lock guard against duplicate
+   cycles; alert on failed runs and cancel any queued follow-up to stop.
 2. Configure managed PostgreSQL for both worker and web services, run the
    SQLite-to-Neon migration once if local history should be retained, and
    confirm both services use the same database project and schema version.
@@ -69,16 +69,21 @@ completion-relative timing.
 
 ## What exists now
 
-The repository has the one-shot Python worker, the completion-driven scheduler
-command, a Dockerfile, SQLite and PostgreSQL persistence, and a local 0.1.0 API
-prototype. It does not provision a cloud worker or configure a process
-supervisor. Those remain deployment steps. `python main.py schedule` is ready
-to run under a suitable persistent host, but starting it on a terminal still
-ties it to that machine and process.
+The repository has the one-shot Python worker, the local completion-driven
+scheduler command, a GitHub Actions completion-driven workflow, a Vercel FastAPI
+entry point, a Dockerfile, and SQLite/PostgreSQL persistence. GitHub Environment,
+Vercel, Neon, OAuth, SMTP configuration, and staging smoke checks remain
+operator deployment steps. `python main.py schedule` is for a persistent host;
+do not run it while the Actions workflow is active.
 
 The Docker image defaults to the one-shot `scan` command. A container service
 can override that command to `schedule` after durable storage and supervision
 are configured.
+
+The GitHub Actions workflow expects an Environment named `production` with its
+own secrets. It uses the Neon database directly during the scan, and the
+one-time SQLite migration tool is not a per-run publisher. Follow
+`docs/DEPLOYMENT_VERCEL_ACTIONS.md` for the platform setup and first-run checks.
 
 ## Platform references
 
