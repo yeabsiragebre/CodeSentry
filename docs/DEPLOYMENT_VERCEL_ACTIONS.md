@@ -13,12 +13,11 @@ GitHub Actions ──16-worker scan + disclosure work──> Neon
 
 Vercel is for HTTP requests. The scanner is a separate GitHub Actions job with
 a 3-hour scan bound and a 350-minute overall job timeout. The workflow uses
-Neon as its shared database **while the scan runs**. It does not use temporary
-SQLite and upload a snapshot at the end. That is the behavior of the current
-database adapter and the reason the web app can see scan progress and partial
-runs immediately. Neon latency can affect scanner throughput; use the recorded
-request timing after the first cloud run to decide whether an incremental
-SQLite-to-Neon publishing design is needed.
+Neon as its database **while the scan runs**. GitHub-hosted runners are
+disposable, so the workflow uses direct PostgreSQL mode instead of rebuilding
+the full SQLite worker cache on every cycle. Neon latency can affect scan
+throughput; compare the first cloud run's request timing with local SQLite
+before deciding whether to move the worker to a persistent-volume host.
 
 ## 1. Merge this branch before configuring production
 
@@ -127,7 +126,7 @@ the active run. If it already queued the next run, cancel that queued run too.
 The shared PostgreSQL advisory lock is a second guard against overlapping
 workers.
 
-The scan uses 16 workers, 100 results per page, pages 1–10, no unique-commit
+The scan uses direct PostgreSQL mode, 16 workers, 100 results per page, pages 1–10, no unique-commit
 cap, a 3-hour scan timeout, and a 15-minute overlap. Timeouts, rate limits, and
 GitHub search coverage limits can still produce a `PARTIAL` run. Partial data
 is retained and published to the shared database; the dashboard must display

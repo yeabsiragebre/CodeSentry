@@ -32,8 +32,10 @@ the advisory locks provide a second guard against accidental duplicates.
 
 ## Storage and deployment boundary
 
-SQLite remains the local default. Set the pooled Neon `CODESENTRY_DATABASE_URL` for
-runtime web and worker processes; use `CODESENTRY_DATABASE_URL_UNPOOLED` for the one-time
+SQLite remains the local default. The GitHub-hosted Actions workflow uses direct
+PostgreSQL scan mode because its runner filesystem is temporary. Set the pooled
+Neon `CODESENTRY_DATABASE_URL` for web and worker queries; use
+`CODESENTRY_DATABASE_URL_UNPOOLED` for the one-time
 data migration and PostgreSQL advisory locks. `scripts/migrate_sqlite_to_postgres.py`
 copies the current schema-v19 SQLite database into an empty Neon database in
 foreign-key order and verifies row counts. The migration is resumable, refuses
@@ -49,8 +51,9 @@ Vercel hosts the web interface and short API requests, not the multi-hour
 scanner loop. The repository's GitHub Actions workflow runs one bounded scan
 cycle per job and dispatches the next job 30 minutes after scan and post-scan
 work complete. This completion-driven loop is separate from the Vercel web
-process. The worker writes directly to the shared Neon database during a scan;
-it does not snapshot local SQLite to Neon after the run.
+process. The GitHub-hosted workflow writes directly to the shared Neon database
+during the scan; it does not snapshot local SQLite to Neon after the run. Local
+scans can continue using SQLite and batch publication.
 
 ## Recommended production shape
 

@@ -38,6 +38,9 @@ jobs:
       CODESENTRY_OWNER_PORTAL_URL: ${{ vars.CODESENTRY_OWNER_PORTAL_URL }}
       CODESENTRY_DISCLOSURE_EMAIL_ENABLED: "true"
       CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED: "true"
+      # GitHub-hosted runners are disposable. Avoid hydrating the entire Neon
+      # history into a fresh temporary SQLite file on every scheduled cycle.
+      CODESENTRY_SCAN_STORAGE_MODE: "postgres"
       CODESENTRY_SCAN_WORKERS: "16"
       CODESENTRY_SCAN_PER_PAGE: "100"
       CODESENTRY_SCAN_END_PAGE: "10"
