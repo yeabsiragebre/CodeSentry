@@ -147,6 +147,25 @@ def test_ensure_and_lease_is_atomic_and_does_not_claim_twice(task_store):
     assert "remove api key" in tasks[0]["query_text"]
 
 
+def test_page_batch_is_claimed_once_as_a_group(task_store):
+    _, store, run_id, first_page = task_store
+    second_page = SearchPage(
+        keyword="remove token",
+        window_start=first_page.window_start,
+        window_end=first_page.window_end,
+        page=1,
+    )
+
+    claimed = store.ensure_and_lease_commit_search_tasks(run_id, (first_page, second_page))
+
+    assert [page.keyword for page, _ in claimed] == ["remove api key", "remove token"]
+    assert all(task_id > 0 for _, task_id in claimed)
+    assert store.ensure_and_lease_commit_search_tasks(run_id, (first_page, second_page)) == []
+    rows = store.list_commit_search_tasks(run_id)
+    assert [row["attempt_count"] for row in rows] == [1, 1]
+    assert all(row["status"] == "leased" for row in rows)
+
+
 def test_page_result_stores_coverage_metadata_and_can_be_retried(task_store):
     conn, store, run_id, page = task_store
     task_id = store.ensure_commit_search_task(run_id, page)

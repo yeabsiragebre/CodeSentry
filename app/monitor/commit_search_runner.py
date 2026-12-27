@@ -8,7 +8,7 @@ import logging
 import time
 from collections import deque
 from collections.abc import Callable
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -403,9 +403,6 @@ def run_commit_search(
         store.ensure_commit_search_task(run_id, page)
         pending.append(page)
 
-    def make_task(page: SearchPage) -> int:
-        return store.ensure_and_lease_commit_search_task(run_id, page)
-
     def fetch(endpoint: str, *, is_search: bool) -> tuple[dict | list, dict]:
         del is_search
         return client._request("GET", endpoint)
@@ -789,35 +786,46 @@ def run_commit_search(
                     result.stop_reason = "TIME_LIMIT"
                     break
 
-                while pending and len(prefetched_pages) < config.workers:
-                    queued_page = pending.popleft()
-                    queued_task_id = make_task(queued_page)
-                    if not queued_task_id:
-                        continue
-                    print(
-                        f"Searching commit-message keyword '{queued_page.keyword}' "
-                        f"(page {queued_page.page}, "
-                        f"{queued_page.window_start.isoformat()}.."
-                        f"{queued_page.window_end.isoformat()})",
-                        flush=True,
-                    )
-                    search_endpoint = (
-                        "/search/commits?"
-                        f"q={quote(queued_page.query)}"
-                        f"&per_page={queued_page.per_page}&page={queued_page.page}"
-                        "&sort=committer-date&order=desc"
-                    )
-                    prefetched_pages.append(
-                        (
-                            queued_page,
-                            queued_task_id,
-                            executor.submit(fetch, search_endpoint, is_search=True),
+                available_slots = config.workers - len(prefetched_pages)
+                if pending and available_slots > 0:
+                    claim_batch = [
+                        pending.popleft() for _ in range(min(available_slots, len(pending)))
+                    ]
+                    claimed_pages = store.ensure_and_lease_commit_search_tasks(run_id, claim_batch)
+                    for queued_page, queued_task_id in claimed_pages:
+                        print(
+                            f"Searching commit-message keyword '{queued_page.keyword}' "
+                            f"(page {queued_page.page}, "
+                            f"{queued_page.window_start.isoformat()}.."
+                            f"{queued_page.window_end.isoformat()})",
+                            flush=True,
                         )
-                    )
+                        search_endpoint = (
+                            "/search/commits?"
+                            f"q={quote(queued_page.query)}"
+                            f"&per_page={queued_page.per_page}&page={queued_page.page}"
+                            "&sort=committer-date&order=desc"
+                        )
+                        prefetched_pages.append(
+                            (
+                                queued_page,
+                                queued_task_id,
+                                executor.submit(fetch, search_endpoint, is_search=True),
+                            )
+                        )
 
                 if not prefetched_pages:
                     continue
+                wait(
+                    (entry[2] for entry in prefetched_pages),
+                    return_when=FIRST_COMPLETED,
+                )
+                completed_index = next(
+                    index for index, entry in enumerate(prefetched_pages) if entry[2].done()
+                )
+                prefetched_pages.rotate(-completed_index)
                 page, task_id, search_future = prefetched_pages.popleft()
+                prefetched_pages.rotate(completed_index)
                 commits_before_page = result.commits_inspected
                 findings_before_page = result.findings
                 try:

@@ -329,6 +329,71 @@ def test_commit_details_run_concurrently_with_shared_limit(tmp_path, monkeypatch
         conn.close()
 
 
+def test_completed_search_page_is_processed_without_waiting_on_older_page(tmp_path):
+    conn = connect(str(tmp_path / "out-of-order.sqlite"))
+    migrate(conn)
+    store = Store(conn, clock=lambda: NOW)
+    fast_page_finished = Event()
+    finish_order = []
+
+    def handler(request):
+        keyword = request.url.params["q"].split(" ", 1)[0]
+        if keyword == "slow":
+            fast_page_finished.wait(timeout=1)
+        return httpx.Response(
+            200,
+            json={"total_count": 0, "incomplete_results": False, "items": []},
+        )
+
+    client = GitHubClient(
+        token="synthetic-test-token",
+        budget=RequestBudget(max_requests=4),
+        transport=httpx.MockTransport(handler),
+        sleep=lambda _: None,
+    )
+    original_finish = store.finish_commit_search_task
+
+    def finish_and_record(task_id, **kwargs):
+        keyword = conn.execute(
+            "SELECT keyword FROM commit_search_tasks WHERE task_id = ?", (task_id,)
+        ).fetchone()[0]
+        original_finish(task_id, **kwargs)
+        if kwargs.get("status") == "completed":
+            finish_order.append(keyword)
+            if keyword == "fast phrase":
+                fast_page_finished.set()
+
+    store.finish_commit_search_task = finish_and_record
+    config = CommitSearchConfig(
+        hours=1,
+        slice_minutes=60,
+        min_slice_minutes=15,
+        max_pages_per_query=1,
+        max_commits=0,
+        workers=2,
+        max_requests=4,
+        max_seconds=10,
+        search_interval_seconds=0,
+        keywords=("slow phrase", "fast phrase"),
+    )
+
+    try:
+        result = run_commit_search(
+            config,
+            client=client,
+            store=store,
+            clock=lambda: NOW,
+            monotonic=lambda: 0.0,
+            sleep=lambda _: None,
+        )
+
+        assert result.status == "COMPLETED"
+        assert finish_order == ["fast phrase", "slow phrase"]
+    finally:
+        client.close()
+        conn.close()
+
+
 def test_concurrent_workers_cannot_exceed_durable_run_request_cap(tmp_path, monkeypatch):
     monkeypatch.setenv("CODESENTRY_FINGERPRINT_KEY", "synthetic-test-key-material-long-enough-32")
     result, store, conn, client, _calls, _ = _run(

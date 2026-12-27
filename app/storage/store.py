@@ -287,9 +287,23 @@ class Store:
 
     def ensure_and_lease_commit_search_task(self, run_id: int, page: SearchTaskPage) -> int:
         """Atomically ensure and lease one page, returning 0 when it is not claimable."""
+        claimed = self.ensure_and_lease_commit_search_tasks(run_id, (page,))
+        return claimed[0][1] if claimed else 0
+
+    def ensure_and_lease_commit_search_tasks(
+        self, run_id: int, pages: Iterable[SearchTaskPage]
+    ) -> list[tuple[SearchTaskPage, int]]:
+        """Ensure and lease a small page batch in one database transaction."""
+        page_batch = tuple(pages)
+        if not page_batch:
+            return []
         with transaction(self.conn):
-            task_id = self.ensure_commit_search_task(run_id, page)
-            return task_id if self.lease_commit_search_task(task_id) else 0
+            claimed: list[tuple[SearchTaskPage, int]] = []
+            for page in page_batch:
+                task_id = self.ensure_commit_search_task(run_id, page)
+                if self.lease_commit_search_task(task_id):
+                    claimed.append((page, task_id))
+            return claimed
 
     def finish_commit_search_task(
         self,
