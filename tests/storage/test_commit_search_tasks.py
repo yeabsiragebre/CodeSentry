@@ -69,6 +69,22 @@ def test_health_view_contains_run_metadata_without_findings(task_store):
     assert "findings" not in health["latest_run"]
 
 
+def test_page_commit_provenance_is_bulk_inserted_idempotently(task_store):
+    _, store, run_id, page = task_store
+    task_id = store.ensure_commit_search_task(run_id, page)
+    commits = [("101", "a" * 40), ("202", "b" * 40), ("", "c" * 40), ("303", "short")]
+
+    store.record_commit_search_task_commits(task_id, commits)
+    store.record_commit_search_task_commits(task_id, commits)
+
+    rows = store.conn.execute(
+        "SELECT repo_id, commit_sha FROM commit_search_task_commits "
+        "WHERE task_id = ? ORDER BY repo_id",
+        (task_id,),
+    ).fetchall()
+    assert rows == [("101", "a" * 40), ("202", "b" * 40)]
+
+
 def test_health_view_handles_existing_empty_database_file():
     conn = connect(None)
     try:
@@ -111,6 +127,18 @@ def test_task_creation_is_idempotent_and_lease_is_single_claim(task_store):
     assert store.ensure_commit_search_task(run_id, page) == first_id
     assert store.lease_commit_search_task(first_id) is True
     assert store.lease_commit_search_task(first_id) is False
+
+
+def test_ensure_and_lease_is_atomic_and_does_not_claim_twice(task_store):
+    _, store, run_id, page = task_store
+
+    task_id = store.ensure_and_lease_commit_search_task(run_id, page)
+
+    assert task_id > 0
+    assert store.ensure_and_lease_commit_search_task(run_id, page) == 0
+    row = store.list_commit_search_tasks(run_id)[0]
+    assert row["status"] == "leased"
+    assert row["attempt_count"] == 1
 
     tasks = store.list_commit_search_tasks(run_id)
     assert len(tasks) == 1

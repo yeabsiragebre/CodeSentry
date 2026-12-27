@@ -4,9 +4,10 @@ This module tests the feature extraction layer that produces evidence
 about candidates without making classification decisions.
 """
 
-from tests.support.synthetic_credentials import slack_bot_token, stripe_secret_key
 import sys
 from pathlib import Path
+
+from tests.support.synthetic_credentials import slack_bot_token, stripe_secret_key
 
 # Add project root to path for imports
 project_root = Path(__file__).parent.parent

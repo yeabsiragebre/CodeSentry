@@ -16,9 +16,7 @@ STRIPE_SECRET_KEY = "sk_test_51H8x2KfQwErTy3P9mN4L6zVaBcDeFgHiJkLmNoPqRsTuVwXyZ"
 STRIPE_PUBLISHABLE_KEY = "pk_test_51H8x2KfQwErTy3P9mN4L6zVaBcDeFgHiJkLmNoPqRsTuVwXyZ"  # Synthetic
 
 # SYNTHETIC - Slack bot token
-SLACK_BOT_TOKEN = (
-    "SYNTHETIC_PROVIDER_FIXTURE_VALUE"  # Synthetic (not real)
-)
+SLACK_BOT_TOKEN = "SYNTHETIC_PROVIDER_FIXTURE_VALUE"  # Synthetic (not real)
 
 # SYNTHETIC - Database credentials
 DB_PASSWORD = "dBp@ssw0rd2024!Secur3"  # Synthetic password (not real)

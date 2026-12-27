@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Protocol
@@ -285,6 +285,12 @@ class Store:
         )
         return cursor.rowcount == 1
 
+    def ensure_and_lease_commit_search_task(self, run_id: int, page: SearchTaskPage) -> int:
+        """Atomically ensure and lease one page, returning 0 when it is not claimable."""
+        with transaction(self.conn):
+            task_id = self.ensure_commit_search_task(run_id, page)
+            return task_id if self.lease_commit_search_task(task_id) else 0
+
     def finish_commit_search_task(
         self,
         task_id: int,
@@ -468,15 +474,27 @@ class Store:
 
     def record_commit_search_task_commit(self, task_id: int, repo_id: str, commit_sha: str) -> None:
         """Retain which search page/keyword surfaced a commit, idempotently."""
-        if not repo_id or len(commit_sha) != 40:
+        self.record_commit_search_task_commits(task_id, ((repo_id, commit_sha),))
+
+    def record_commit_search_task_commits(
+        self, task_id: int, commits: Iterable[tuple[str, str]]
+    ) -> None:
+        """Persist a page's provenance links in one transaction."""
+        valid_commits = [
+            (task_id, repo_id, commit_sha)
+            for repo_id, commit_sha in commits
+            if repo_id and len(commit_sha) == 40
+        ]
+        if not valid_commits:
             return
         now = self.clock().isoformat().replace("+00:00", "Z")
-        self.conn.execute(
-            """INSERT INTO commit_search_task_commits
-               (task_id, repo_id, commit_sha, discovered_at) VALUES (?, ?, ?, ?)
-               ON CONFLICT(task_id, repo_id, commit_sha) DO NOTHING""",
-            (task_id, repo_id, commit_sha, now),
-        )
+        with transaction(self.conn):
+            self.conn.executemany(
+                """INSERT INTO commit_search_task_commits
+                   (task_id, repo_id, commit_sha, discovered_at) VALUES (?, ?, ?, ?)
+                   ON CONFLICT(task_id, repo_id, commit_sha) DO NOTHING""",
+                [(*commit, now) for commit in valid_commits],
+            )
 
     def get_commit_search_sources(self, run_id: int, repo_id: str, commit_sha: str) -> list[dict]:
         """Return safe keyword/query provenance for one discovered commit."""

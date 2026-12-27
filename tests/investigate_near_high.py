@@ -1,9 +1,10 @@
 # ruff: noqa: E501  (one-off analysis script, output formatting)
 """Investigate why AWS/GitHub/Slack fixtures with strong provider matches (35 pts) don't reach HIGH."""
 
-from tests.support.synthetic_credentials import slack_bot_token
 import sys
 from pathlib import Path
+
+from tests.support.synthetic_credentials import slack_bot_token
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 

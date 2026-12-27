@@ -404,10 +404,7 @@ def run_commit_search(
         pending.append(page)
 
     def make_task(page: SearchPage) -> int:
-        task_id = store.ensure_commit_search_task(run_id, page)
-        if not store.lease_commit_search_task(task_id):
-            return 0
-        return task_id
+        return store.ensure_and_lease_commit_search_task(run_id, page)
 
     def fetch(endpoint: str, *, is_search: bool) -> tuple[dict | list, dict]:
         del is_search
@@ -872,13 +869,16 @@ def run_commit_search(
                 # When the configured range starts after page 1, page 1 is only
                 # a planning request; its commits are outside the requested scope.
                 page_items = items if page.page >= config.start_page else []
-                for item in page_items:
-                    item_repo = item.get("repository") or {}
-                    store.record_commit_search_task_commit(
-                        task_id,
-                        str(item_repo.get("id") or ""),
-                        str(item.get("sha") or ""),
-                    )
+                store.record_commit_search_task_commits(
+                    task_id,
+                    [
+                        (
+                            str((item.get("repository") or {}).get("id") or ""),
+                            str(item.get("sha") or ""),
+                        )
+                        for item in page_items
+                    ],
+                )
                 total_count = int(response.get("total_count") or 0)
                 incomplete = bool(response.get("incomplete_results"))
                 truncated = total_count > SEARCH_RESULT_WINDOW

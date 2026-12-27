@@ -28,7 +28,7 @@ from app.github.multi_account import MultiAccountClient
 from app.github.transport import GuardTransport
 from app.monitor.discovery import Config
 from app.monitor.runner import run_scan_recent
-from app.storage.db import connect, migrate
+from app.storage import db as storage_db
 from app.storage.store import Store
 
 
@@ -184,8 +184,8 @@ def main():
         )
 
         # Set up database
-        conn = connect(config.db)
-        migrate(conn)
+        conn = storage_db.connect(config.db)
+        storage_db.migrate(conn)
         store = Store(conn, clock=clock)
 
         # Build transport stack BEFORE creating client

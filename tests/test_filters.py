@@ -4,11 +4,12 @@ This module tests the cheap pre-filter stage that removes obvious
 false positives from candidate extraction results.
 """
 
-from tests.support.synthetic_credentials import slack_bot_token, stripe_secret_key
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.support.synthetic_credentials import slack_bot_token, stripe_secret_key
 
 # Add project root to path for imports
 project_root = Path(__file__).parent.parent

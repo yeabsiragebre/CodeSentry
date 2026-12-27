@@ -4,9 +4,10 @@ This module tests the scoring layer that evaluates candidates using
 evidence from feature extraction.
 """
 
-from tests.support.synthetic_credentials import stripe_secret_key
 import sys
 from pathlib import Path
+
+from tests.support.synthetic_credentials import stripe_secret_key
 
 # Add project root to path for imports
 project_root = Path(__file__).parent.parent

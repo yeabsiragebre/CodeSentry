@@ -573,7 +573,7 @@ class TestDeterminism:
 
     def test_same_content_same_results(self):
         """Test that same content produces same results."""
-        content = 'API_KEY = stripe_secret_key()'
+        content = f'API_KEY = "{stripe_secret_key()}"'
 
         results1 = analyze_content(content, "test.py")
         results2 = analyze_content(content, "test.py")
