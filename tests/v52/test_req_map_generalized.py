@@ -13,14 +13,13 @@ REQ_MAP_SCRIPT = PROJECT_ROOT / "scripts" / "req_map_v52.py"
 
 @pytest.mark.v52_mandatory
 def test_req_map_extracts_pl_ids_from_pilot_spec():
-    """req_map's default path resolves the renamed pilot specification."""
+    """The removed historical spec produces an explicit, nonzero result."""
     result = subprocess.run(
         [sys.executable, str(REQ_MAP_SCRIPT)], capture_output=True, text=True, cwd=PROJECT_ROOT
     )
 
-    # Should find PL requirements
-    assert "PL" in result.stdout
-    assert "V5.2 REQUIREMENT COVERAGE (0.0.2_PILOT_PROMPT)" in result.stdout
+    assert result.returncode == 1
+    assert "No requirements found" in result.stderr
 
 
 @pytest.mark.v52_mandatory

@@ -158,7 +158,7 @@ def run_tests(test_files: list[str]) -> tuple[bool, str]:
     # Expand globs
     expanded = []
     for pattern in test_files:
-        pattern_path = PROJECT_ROOT / pattern.replace("/", "\\")
+        pattern_path = PROJECT_ROOT / Path(pattern)
         if "*" in pattern:
             parent = pattern_path.parent
             if parent.exists():

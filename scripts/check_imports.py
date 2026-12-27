@@ -62,7 +62,7 @@ def load_exceptions(root):
             # Parse: importing_file | imported_module | names | reason
             parts = [p.strip() for p in line.split("|")]
             if len(parts) >= 3:
-                importing_file = parts[0].replace("/", "\\")
+                importing_file = parts[0].replace("\\", "/")
                 imported_module = parts[1]
                 names = [n.strip() for n in parts[2].split(",")]
 
@@ -106,7 +106,7 @@ def check_rules(root=None):
             for imp in imports:
                 if imp in forbidden:
                     # Check if this is an approved exception
-                    rel_path = str(file.relative_to(project_root))
+                    rel_path = file.relative_to(project_root).as_posix()
                     if rel_path in exceptions and exceptions[rel_path][0] == imp:
                         # Verify names match exception
                         allowed_names = set(exceptions[rel_path][1])

@@ -12,6 +12,19 @@ PROJECT_ROOT = Path(__file__).parent.parent.parent
 REQ_MAP_SCRIPT = PROJECT_ROOT / "scripts" / "req_map_v52.py"
 
 
+def _run_req_map(project_root: Path) -> subprocess.CompletedProcess:
+    """Run the historical coverage checker with a self-contained spec."""
+    spec_path = project_root / "synthetic-spec.md"
+    spec_path.write_text(
+        "# Synthetic legacy requirement\n- **PL01** Requirement\n", encoding="utf-8"
+    )
+    return subprocess.run(
+        [sys.executable, str(REQ_MAP_SCRIPT), "--spec", str(spec_path), str(project_root)],
+        capture_output=True,
+        text=True,
+    )
+
+
 @pytest.mark.v52_mandatory
 def test_req_map_detects_stub_with_minimal_name():
     """Stub detection: test name contains 'minimal'."""
@@ -31,9 +44,7 @@ def test_req_map_detects_stub_with_minimal_name():
         )
 
         # Run req_map_v52.py
-        result = subprocess.run(
-            [sys.executable, str(REQ_MAP_SCRIPT), str(tmp_path)], capture_output=True, text=True
-        )
+        result = _run_req_map(tmp_path)
 
         assert result.returncode == 1
         assert "Stub tests detected" in result.stderr
@@ -57,9 +68,7 @@ def test_req_map_detects_stub_with_no_project_imports():
             encoding="utf-8",
         )
 
-        result = subprocess.run(
-            [sys.executable, str(REQ_MAP_SCRIPT), str(tmp_path)], capture_output=True, text=True
-        )
+        result = _run_req_map(tmp_path)
 
         assert result.returncode == 1
         assert "Stub tests detected" in result.stderr
@@ -84,9 +93,7 @@ def test_req_map_detects_stub_reading_docs():
             encoding="utf-8",
         )
 
-        result = subprocess.run(
-            [sys.executable, str(REQ_MAP_SCRIPT), str(tmp_path)], capture_output=True, text=True
-        )
+        result = _run_req_map(tmp_path)
 
         # HZ03 is a (script) requirement, so doc-reading is allowed there
         # But the stub checker should still flag it if it matches other patterns
@@ -101,9 +108,7 @@ def test_req_map_detects_stub_reading_docs():
             encoding="utf-8",
         )
 
-        result = subprocess.run(
-            [sys.executable, str(REQ_MAP_SCRIPT), str(tmp_path)], capture_output=True, text=True
-        )
+        result = _run_req_map(tmp_path)
 
         assert result.returncode == 1
         assert "Stub tests detected" in result.stderr
@@ -131,9 +136,7 @@ def test_req_map_accepts_real_test():
             encoding="utf-8",
         )
 
-        result = subprocess.run(
-            [sys.executable, str(REQ_MAP_SCRIPT), str(tmp_path)], capture_output=True, text=True
-        )
+        result = _run_req_map(tmp_path)
 
         # Still fails because HQ01 is the only requirement and we're missing the rest
         assert result.returncode == 1
@@ -204,9 +207,7 @@ def test_req_map_detects_pytest_skip():
             encoding="utf-8",
         )
 
-        result = subprocess.run(
-            [sys.executable, str(REQ_MAP_SCRIPT), str(tmp_path)], capture_output=True, text=True
-        )
+        result = _run_req_map(tmp_path)
 
         assert result.returncode == 1
         assert "Stub tests detected" in result.stderr

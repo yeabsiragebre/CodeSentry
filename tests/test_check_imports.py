@@ -73,7 +73,7 @@ def test_allowed_models_import_with_exception(tmp_path, capsys):
     (tmp_path / "scripts").mkdir(parents=True)
 
     # Create exception file
-    exception_content = "app\\sources\\local_git.py | app.github.models | ChangedFile, Commit, CommitAuthor | Pre-existing V4 code\n"
+    exception_content = "app/sources/local_git.py | app.github.models | ChangedFile, Commit, CommitAuthor | Pre-existing V4 code\n"
     (tmp_path / "scripts" / "import_exceptions.txt").write_text(exception_content)
 
     # Create source file with allowed import
@@ -98,7 +98,7 @@ def test_allowed_models_import_with_exception(tmp_path, capsys):
     # Verify exception message printed
     captured = capsys.readouterr()
     assert "EXCEPTION (owner-approved)" in captured.out
-    assert "app\\sources\\local_git.py" in captured.out
+    assert "app/sources/local_git.py" in captured.out
 
 
 @pytest.mark.v5_mandatory
@@ -166,7 +166,7 @@ def test_same_models_import_in_another_file_fails(tmp_path):
     (tmp_path / "scripts").mkdir(parents=True)
 
     # Create exception file - only for local_git.py
-    exception_content = "app\\sources\\local_git.py | app.github.models | ChangedFile, Commit, CommitAuthor | Pre-existing V4 code\n"
+    exception_content = "app/sources/local_git.py | app.github.models | ChangedFile, Commit, CommitAuthor | Pre-existing V4 code\n"
     (tmp_path / "scripts" / "import_exceptions.txt").write_text(exception_content)
 
     # Create another file with same import - should fail

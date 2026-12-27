@@ -15,8 +15,28 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).parent.parent.parent
 PILOT_SCRIPT = PROJECT_ROOT / "scripts" / "pilot.py"
-# Use actual pilot archive file
-FIXTURE_ARCHIVE = PROJECT_ROOT / "data" / "pilot" / "archive" / "2026-11-06-7.json.gz"
+
+
+def _build_archive_fixture(path: Path, count: int = 20) -> Path:
+    """Build an offline GH Archive fixture so tests need no private data files."""
+    from tests.support.gharchive_fixture import PushEventFixture, build_archive_fixture
+
+    events = [
+        PushEventFixture(
+            event_id=f"synthetic-event-{index}",
+            repo_id=str(1000 + index),
+            repo_full_name=f"synthetic-owner/repo-{index}",
+            actor_login="synthetic-contributor",
+            ref="refs/heads/main",
+            head=f"{index + 1:040x}",
+            before=f"{index + count + 1:040x}",
+            created_at="2026-11-06T07:00:00Z",
+            push_id=str(2000 + index),
+        )
+        for index in range(count)
+    ]
+    build_archive_fixture(path, events)
+    return path
 
 
 def _prepare_cli(monkeypatch, mock_github=None):
@@ -38,12 +58,10 @@ def test_production_path_end_to_end(tmp_path, monkeypatch, capsys):
     mock_github = MockGitHub()
     pilot = _prepare_cli(monkeypatch, mock_github)
     db_path = tmp_path / "pilot.db"
-
-    # Verify fixture exists
-    assert FIXTURE_ARCHIVE.exists(), f"Fixture not found: {FIXTURE_ARCHIVE}"
+    archive_path = _build_archive_fixture(tmp_path / "synthetic-pushes.json.gz")
 
     # Step 1: Ingest
-    assert pilot.main(["ingest", "--file", str(FIXTURE_ARCHIVE), "--db", str(db_path)]) == 0
+    assert pilot.main(["ingest", "--file", str(archive_path), "--db", str(db_path)]) == 0
     capsys.readouterr()
 
     # Step 2: Select
@@ -116,9 +134,10 @@ def test_run_exit_codes(tmp_path, monkeypatch, capsys):
 
     pilot = _prepare_cli(monkeypatch, MockGitHub())
     db_path = tmp_path / "pilot.db"
+    archive_path = _build_archive_fixture(tmp_path / "synthetic-pushes.json.gz")
 
     # Ingest and select
-    assert pilot.main(["ingest", "--file", str(FIXTURE_ARCHIVE), "--db", str(db_path)]) == 0
+    assert pilot.main(["ingest", "--file", str(archive_path), "--db", str(db_path)]) == 0
     capsys.readouterr()
     assert (
         pilot.main(
@@ -161,6 +180,7 @@ def test_run_exit_codes(tmp_path, monkeypatch, capsys):
 def test_main_invoked_as_module(tmp_path):
     """scripts/pilot.py can be invoked as __main__."""
     db_path = tmp_path / "test.db"
+    archive_path = _build_archive_fixture(tmp_path / "synthetic-pushes.json.gz", count=1)
 
     # Run as module: python -m (would need module structure)
     # Instead verify direct invocation works
@@ -177,7 +197,7 @@ def test_main_invoked_as_module(tmp_path):
             str(PILOT_SCRIPT),
             "ingest",
             "--file",
-            str(FIXTURE_ARCHIVE),
+            str(archive_path),
             "--db",
             str(db_path),
         ],
