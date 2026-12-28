@@ -10,6 +10,46 @@ from app.storage import db
 from app.storage.versions import DB_SCHEMA_VERSION
 
 
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        (
+            "postgresql://user:password@host/db?sslmode=require&channel_binding=%22require%22",
+            "postgresql://user:password@host/db?sslmode=require&channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=require%0D%0A",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=%22require%0D%0A%22",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "'postgresql://user:password@host/db?channel_binding=prefer'",
+            "postgresql://user:password@host/db?channel_binding=prefer",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=require",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+    ],
+)
+def test_normalize_postgres_dsn_cleans_channel_binding_copy_artifacts(
+    source: str, expected: str
+) -> None:
+    assert db.normalize_postgres_dsn(source) == expected
+
+
+def test_normalize_postgres_dsn_rejects_invalid_channel_binding_without_echoing_dsn() -> None:
+    with pytest.raises(ValueError, match="channel_binding must be") as raised:
+        db.normalize_postgres_dsn(
+            "postgresql://private-user:private-password@host/db?channel_binding=unknown"
+        )
+
+    assert "private-password" not in str(raised.value)
+
+
 def test_database_lock_target_pairs_canonical_and_unpooled_urls(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -19,6 +59,32 @@ def test_database_lock_target_pairs_canonical_and_unpooled_urls(
     monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://legacy-direct/db")
 
     assert db.database_lock_target("local.db") == "postgresql://codesentry-direct/db"
+
+
+def test_database_lock_target_normalizes_unpooled_channel_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CODESENTRY_DATABASE_URL", "postgresql://codesentry-pooled/db")
+    monkeypatch.setenv(
+        "CODESENTRY_DATABASE_URL_UNPOOLED",
+        "postgresql://codesentry-direct/db?channel_binding=%22require%22%0A",
+    )
+
+    assert (
+        db.database_lock_target("local.db")
+        == "postgresql://codesentry-direct/db?channel_binding=require"
+    )
+
+
+def test_database_pool_dsn_normalizes_pooled_channel_binding(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv(
+        "CODESENTRY_DATABASE_URL",
+        "postgresql://codesentry-pooled/db?channel_binding=%22require%22%0A",
+    )
+
+    assert db._postgres_dsn() == "postgresql://codesentry-pooled/db?channel_binding=require"
 
 
 def test_database_lock_target_falls_back_to_legacy_pair(

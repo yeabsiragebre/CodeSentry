@@ -16,6 +16,7 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from .versions import DB_SCHEMA_VERSION
 
@@ -95,8 +96,54 @@ class _PostgresCursor:
                 yield converted
 
 
+def normalize_postgres_dsn(dsn: str) -> str:
+    """Normalize harmless copy/paste quoting around PostgreSQL URI settings.
+
+    GitHub secret editors preserve quotes and line endings if a connection URI
+    is pasted as a quoted or multiline value. libpq treats those characters as
+    part of a query value, so ``channel_binding=\"require\"`` is invalid even
+    though the intended setting is valid. Normalize only this known URI
+    parameter and reject unsupported values without including the DSN in errors.
+    """
+    cleaned = dsn.strip()
+    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in "\"'":
+        cleaned = cleaned[1:-1].strip()
+
+    try:
+        parsed = urlsplit(cleaned)
+    except ValueError:
+        return cleaned
+    if parsed.scheme.lower() not in {"postgres", "postgresql"} or not parsed.query:
+        return cleaned
+
+    query = parse_qsl(parsed.query, keep_blank_values=True)
+    normalized_query: list[tuple[str, str]] = []
+    for name, value in query:
+        if name.casefold() == "channel_binding":
+            normalized = value.strip()
+            if (
+                len(normalized) >= 2
+                and normalized[0] == normalized[-1]
+                and normalized[0] in "\"'"
+            ):
+                normalized = normalized[1:-1].strip()
+            normalized = normalized.lower()
+            if normalized not in {"disable", "prefer", "require"}:
+                raise ValueError(
+                    "PostgreSQL channel_binding must be disable, prefer, or require; "
+                    "remove surrounding quotes or line breaks from the setting."
+                )
+            value = normalized
+        normalized_query.append((name, value))
+
+    return urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, urlencode(normalized_query), parsed.fragment)
+    )
+
+
 def _postgres_dsn() -> str | None:
-    return os.environ.get("CODESENTRY_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    dsn = os.environ.get("CODESENTRY_DATABASE_URL") or os.environ.get("DATABASE_URL")
+    return normalize_postgres_dsn(dsn) if dsn else None
 
 
 def is_postgres_configured() -> bool:
@@ -121,13 +168,14 @@ def database_lock_target(local_path: str | Path) -> str | Path:
     codesentry_dsn = os.environ.get("CODESENTRY_DATABASE_URL")
     legacy_dsn = os.environ.get("DATABASE_URL")
     if codesentry_dsn:
-        return (
+        dsn = (
             os.environ.get("CODESENTRY_DATABASE_URL_UNPOOLED")
             or os.environ.get("DATABASE_URL_UNPOOLED")
             or codesentry_dsn
         )
+        return normalize_postgres_dsn(dsn)
     if legacy_dsn:
-        return os.environ.get("DATABASE_URL_UNPOOLED") or legacy_dsn
+        return normalize_postgres_dsn(os.environ.get("DATABASE_URL_UNPOOLED") or legacy_dsn)
     return local_path
 
 

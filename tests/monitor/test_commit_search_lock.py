@@ -77,6 +77,39 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
     assert call_options["application_name"] == "codesentry_scan_lock"
 
 
+def test_postgres_lock_normalizes_quoted_channel_binding_before_connect(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeConnection:
+        def execute(self, query: str, params: tuple[int, ...]) -> FakeConnection:
+            assert query == "SELECT pg_try_advisory_lock(%s)"
+            return self
+
+        def fetchone(self) -> tuple[bool]:
+            return (True,)
+
+        def close(self) -> None:
+            pass
+
+    received_dsn: list[str] = []
+
+    def fake_connect(dsn: str, **kwargs: object) -> FakeConnection:
+        received_dsn.append(dsn)
+        return FakeConnection()
+
+    monkeypatch.setitem(sys.modules, "psycopg", SimpleNamespace(connect=fake_connect))
+    lock = CommitSearchLock(
+        "postgresql://host/db?sslmode=require&channel_binding=%22require%22%0A"
+    )
+
+    lock.acquire()
+    lock.release()
+
+    assert received_dsn == [
+        "postgresql://host/db?sslmode=require&channel_binding=require"
+    ]
+
+
 def test_postgres_lock_closes_connection_if_lock_query_fails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
