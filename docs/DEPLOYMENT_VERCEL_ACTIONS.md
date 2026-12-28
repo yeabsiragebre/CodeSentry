@@ -60,14 +60,19 @@ environment named exactly `production`. Add these environment secrets:
 Add these optional **environment variables** (not secrets) to the same
 `production` environment:
 
-- `CODESENTRY_OWNER_PORTAL_URL`: production HTTPS origin, so notices contain
-  the owner sign-in link.
+- `CODESENTRY_OWNER_PORTAL_URL`: production HTTPS owner route. Set it to
+  `https://codesentryproject.vercel.app/owner`; this is the private dashboard
+  route and is separate from the public landing page.
 - `CODESENTRY_SMTP_FROM_NAME`: sender display name; defaults to `CodeSentry`.
 
 The workflow enables disclosure email and automatic delivery. The application
 still applies its finding eligibility, provenance, contact, suppression,
 deduplication, cooldown, and retry rules. SMTP delivery is not proof that a
 recipient accepted or read a message; inspect run output and delivery records.
+If a scan fails after its database run is created, its run ID is already in the
+workflow output; the configured 30-minute wait and next-cycle dispatch still
+run. Failures before a persistent run is created stop the chain so a broken
+secret or unavailable database does not cause an endless retry loop.
 
 Do not add required reviewers to the `production` environment if the scan loop
 must run unattended. Environment protection rules can pause every new job until

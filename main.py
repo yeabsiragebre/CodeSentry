@@ -21,7 +21,7 @@ _RUN_ID = re.compile(r"(?i)\bRun\s+ID\s*:\s*(\d+)\b")
 
 
 class _RunIdTee:
-    """Forward scanner output while noting its final persisted run ID."""
+    """Forward scanner output while noting any persisted run ID it announces."""
 
     def __init__(self, target: TextIO) -> None:
         self.target = target
@@ -143,13 +143,18 @@ def _post_scan(run_id: int) -> bool:
     return failed
 
 
-def _run_scan(arguments: list[str]) -> tuple[int, int | None]:
-    """Run one scanner invocation, then its configured post-scan stages."""
+def _invoke_scanner(arguments: list[str]) -> int:
+    """Invoke the scanner entry point behind a testable, side-effect boundary."""
     from scripts.scan_commits_v6 import main as scan_main
 
+    return scan_main(arguments)
+
+
+def _run_scan(arguments: list[str]) -> tuple[int, int | None]:
+    """Run one scanner invocation, then its configured post-scan stages."""
     scanner_output = _RunIdTee(sys.stdout)
     with contextlib.redirect_stdout(scanner_output):
-        scan_status = scan_main(arguments)
+        scan_status = _invoke_scanner(arguments)
     if scanner_output.run_id is None:
         print("No persisted scan run ID was reported; post-scan stages were skipped.")
         return (scan_status or 1), None

@@ -152,6 +152,7 @@ def run_commit_search(
     should_stop: Callable[[], bool] = lambda: False,
     scan_window: tuple[datetime, datetime] | None = None,
     run_metadata: dict | None = None,
+    on_run_started: Callable[[int], None] | None = None,
 ) -> CommitSearchResult:
     """Run bounded concurrent keyword-page search and persist findings.
 
@@ -241,6 +242,8 @@ def run_commit_search(
             ),
             initial_search_tasks=initial_tasks,
         )
+        if on_run_started is not None:
+            on_run_started(run_id)
         pending = deque(initial_tasks)
     else:
         existing = store.get_commit_search_run(resume_run_id)
@@ -315,6 +318,8 @@ def run_commit_search(
         window_start = datetime.fromisoformat(claimed["window_start"].replace("Z", "+00:00"))
         window_end = datetime.fromisoformat(claimed["window_end"].replace("Z", "+00:00"))
         run_id = resume_run_id
+        if on_run_started is not None:
+            on_run_started(run_id)
         store.recover_commit_search_tasks_for_run(run_id)
         refreshed_tasks = store.list_commit_search_tasks(run_id)
         pending_pages: dict[tuple[str, datetime, datetime, int], SearchPage] = {}
