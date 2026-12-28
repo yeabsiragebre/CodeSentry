@@ -7,6 +7,8 @@ import re
 from pathlib import Path
 from typing import BinaryIO
 
+from app.storage.db import normalize_postgres_dsn
+
 
 class CommitSearchLockError(RuntimeError):
     """Raised when another commit-search process owns the database lock."""
@@ -48,7 +50,7 @@ class CommitSearchLock:
     """Hold an OS-managed lock for one database's commit-search run."""
 
     def __init__(self, database_path: str | Path, *, lock_key: int = 0x434F444553454E54) -> None:
-        self.database_path = str(database_path)
+        self.database_path = normalize_postgres_dsn(str(database_path))
         self.lock_key = lock_key
         self._postgres = self.database_path.startswith(("postgres://", "postgresql://"))
         database = Path("codesentry-postgres") if self._postgres else Path(database_path)
