@@ -35,6 +35,7 @@ jobs:
       CODESENTRY_SMTP_PASSWORD: ${{ secrets.CODESENTRY_SMTP_PASSWORD }}
       CODESENTRY_SMTP_FROM: ${{ secrets.CODESENTRY_SMTP_FROM }}
       CODESENTRY_SMTP_FROM_NAME: ${{ vars.CODESENTRY_SMTP_FROM_NAME }}
+      CODESENTRY_DISCLOSURE_CONTACT_EMAIL: ${{ secrets.CODESENTRY_DISCLOSURE_CONTACT_EMAIL }}
       CODESENTRY_OWNER_PORTAL_URL: https://codesentryproject.vercel.app/owner
       CODESENTRY_DISCLOSURE_EMAIL_ENABLED: "true"
       CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED: "true"
@@ -75,7 +76,8 @@ jobs:
             CODESENTRY_SMTP_HOST \
             CODESENTRY_SMTP_USERNAME \
             CODESENTRY_SMTP_PASSWORD \
-            CODESENTRY_SMTP_FROM; do
+            CODESENTRY_SMTP_FROM \
+            CODESENTRY_DISCLOSURE_CONTACT_EMAIL; do
             if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
           done
           if (( ${#missing[@]} )); then
