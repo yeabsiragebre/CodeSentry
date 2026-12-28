@@ -3,19 +3,17 @@ from pathlib import Path
 import main
 from app.monitor import commit_search_lock
 from app.storage import db
-from scripts import scan_commits_v6
 
 
 def test_post_scan_runs_when_scan_errors_after_persisting_run_id(monkeypatch):
     post_scan_runs: list[int] = []
-    monkeypatch.setenv("CODESENTRY_GITHUB_TOKENS", "synthetic-test-token")
 
     def fail_after_persisted_run(_arguments):
         print("Run ID: 47")
         print("Scan failed after run creation.")
         return 1
 
-    monkeypatch.setattr(scan_commits_v6, "main", fail_after_persisted_run)
+    monkeypatch.setattr(main, "_invoke_scanner", fail_after_persisted_run)
     monkeypatch.setattr(main, "_post_scan", lambda run_id: post_scan_runs.append(run_id) or False)
 
     status, run_id = main._run_scan([])
