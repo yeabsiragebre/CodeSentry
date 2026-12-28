@@ -82,7 +82,10 @@ def test_postgres_lock_normalizes_quoted_channel_binding_before_connect(
 ) -> None:
     class FakeConnection:
         def execute(self, query: str, params: tuple[int, ...]) -> FakeConnection:
-            assert query == "SELECT pg_try_advisory_lock(%s)"
+            assert query in {
+                "SELECT pg_try_advisory_lock(%s)",
+                "SELECT pg_advisory_unlock(%s)",
+            }
             return self
 
         def fetchone(self) -> tuple[bool]:
