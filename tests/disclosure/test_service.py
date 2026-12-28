@@ -71,7 +71,7 @@ def _stub_smtp(monkeypatch, captured=None, error=None):
     monkeypatch.setattr("app.disclosure.service.SmtpSender", StubSender)
 
 
-def test_disclosure_draft_includes_only_configured_https_owner_portal(monkeypatch):
+def test_disclosure_draft_uses_public_site_and_private_owner_route(monkeypatch):
     args = (
         "alice/project",
         "a" * 40,
@@ -80,18 +80,32 @@ def test_disclosure_draft_includes_only_configured_https_owner_portal(monkeypatc
         0.9,
         None,
     )
-    monkeypatch.setenv("CODESENTRY_OWNER_PORTAL_URL", "https://codesentry.example")
+    monkeypatch.delenv("CODESENTRY_OWNER_PORTAL_URL", raising=False)
     _, body = _draft_text(*args, finding_id=47)
     assert (
-        "Private owner portal: https://codesentry.example/dashboard?repo=alice%2Fproject&finding_id=47"
+        "Open this finding: https://codesentryproject.vercel.app/owner?repo=alice%2Fproject&finding_id=47"
         in body
     )
-    assert "confirm that you own or are authorized to test that credential" in body
-    assert "fixed read-only provider endpoint" in body
+    assert "Project website: https://codesentryproject.vercel.app" in body
+    assert (
+        "Open-source repository (star or contribute): https://github.com/yeabsiragebre/CodeSentry"
+    ) in body
+    assert "github.com/codder234/github-secret-monitor" not in body
+    assert "confirm both your authority to test that credential" in body
+    assert "supported read-only check" in body
+
+    monkeypatch.setenv("CODESENTRY_OWNER_PORTAL_URL", "https://codesentry.example/owner/")
+    _, configured_body = _draft_text(*args, finding_id=47)
+    assert "https://codesentry.example/owner?repo=alice%2Fproject&finding_id=47" in configured_body
+
+    monkeypatch.setenv("CODESENTRY_OWNER_PORTAL_URL", "https://codesentry.example/dashboard")
+    _, invalid_path_body = _draft_text(*args, finding_id=47)
+    assert "Open this finding: https://codesentryproject.vercel.app/owner?" not in invalid_path_body
+    assert "The private owner portal is temporarily unavailable." in invalid_path_body
 
     monkeypatch.setenv("CODESENTRY_OWNER_PORTAL_URL", "http://localhost:8766")
     _, body = _draft_text(*args)
-    assert "Private owner portal:" not in body
+    assert "The private owner portal is temporarily unavailable." in body
 
 
 @pytest.fixture
@@ -396,6 +410,10 @@ def test_delivery_requires_approval_and_exact_published_contact(disclosure_db, m
     sent = []
     _stub_smtp(monkeypatch, sent)
     monkeypatch.setenv("CODESENTRY_OWNER_PORTAL_URL", "https://codesentry.example")
+    conn.execute(
+        "UPDATE disclosure_drafts SET subject = ?, body = ? WHERE draft_id = ?",
+        ("Old subject", "Old dashboard and old repository URL", draft_id),
+    )
     finding_id = conn.execute(
         "SELECT finding_id FROM disclosure_drafts WHERE draft_id = ?", (draft_id,)
     ).fetchone()[0]
@@ -409,8 +427,11 @@ def test_delivery_requires_approval_and_exact_published_contact(disclosure_db, m
     assert len(sent) == 1
     assert sent[0]["recipients"] == ["security@example.org"]
     assert "SYNTHETIC_RAW_VALUE_DO_NOT_COPY" not in sent[0]["body"]
+    assert "Old dashboard and old repository URL" not in sent[0]["body"]
+    assert "Project website: https://codesentryproject.vercel.app" in sent[0]["body"]
+    assert "https://github.com/yeabsiragebre/CodeSentry" in sent[0]["body"]
     assert (
-        f"Private owner portal: https://codesentry.example/dashboard?repo=owner%2Fpublic-repo&finding_id={finding_id}"
+        f"Open this finding: https://codesentry.example/owner?repo=owner%2Fpublic-repo&finding_id={finding_id}"
         in sent[0]["body"]
     )
     history = list_delivery_attempts(conn, draft_id)

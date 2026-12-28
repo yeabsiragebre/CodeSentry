@@ -340,6 +340,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                         should_stop=stop_requested,
                         scan_window=scan_window,
                         run_metadata=run_metadata,
+                        on_run_started=lambda run_id: print(f"Run ID: {run_id}", flush=True),
                     )
                 try:
                     if (

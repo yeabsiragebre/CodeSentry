@@ -21,7 +21,7 @@ _RUN_ID = re.compile(r"(?i)\bRun\s+ID\s*:\s*(\d+)\b")
 
 
 class _RunIdTee:
-    """Forward scanner output while noting its final persisted run ID."""
+    """Forward scanner output while noting any persisted run ID it announces."""
 
     def __init__(self, target: TextIO) -> None:
         self.target = target

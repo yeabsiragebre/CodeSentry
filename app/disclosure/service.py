@@ -33,6 +33,8 @@ CHANNELS = {
 DECISIONS = {"approve": "APPROVED", "reject": "REJECTED", "suppress": "SUPPRESSED"}
 _REPO_NAME = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 _SHA = re.compile(r"^[0-9a-fA-F]{40}$")
+PROJECT_PUBLIC_URL = "https://codesentryproject.vercel.app"
+PROJECT_REPOSITORY_URL = "https://github.com/yeabsiragebre/CodeSentry"
 
 
 def _discover_security_contacts(
@@ -166,11 +168,18 @@ def _now() -> str:
 
 
 def _owner_portal_url() -> str | None:
-    """Return a configured HTTPS owner portal URL, never a local default."""
-    configured = disclosure_setting("CODESENTRY_OWNER_PORTAL_URL").strip()
+    """Return the public HTTPS owner route, defaulting to the production portal."""
+    configured = disclosure_setting(
+        "CODESENTRY_OWNER_PORTAL_URL", f"{PROJECT_PUBLIC_URL}/owner"
+    ).strip()
     if not configured:
         return None
-    parsed = urlsplit(configured)
+    try:
+        parsed = urlsplit(configured)
+        parsed.port
+    except ValueError:
+        return None
+    configured_path = parsed.path.rstrip("/")
     if (
         parsed.scheme != "https"
         or not parsed.hostname
@@ -178,12 +187,10 @@ def _owner_portal_url() -> str | None:
         or parsed.password is not None
         or parsed.query
         or parsed.fragment
+        or configured_path not in {"", "/owner"}
     ):
         return None
-    path = parsed.path.rstrip("/")
-    if not path.endswith("/dashboard"):
-        path += "/dashboard"
-    return urlunsplit(("https", parsed.netloc, path, "", ""))
+    return urlunsplit(("https", parsed.netloc, "/owner", "", ""))
 
 
 def _owner_portal_finding_url(repo: str, finding_id: int) -> str | None:
@@ -211,24 +218,22 @@ def _draft_text(
     file_url = f"https://github.com/{safe_repo}/blob/{sha}/{safe_path}#L{line}"
     subject = f"[CodeSentry] Potential credential exposure in {safe_repo}"
     body_parts = [
-        "Hello repository maintainers,\n\n",
-        "CodeSentry detected a potential credential exposure in a public commit on GitHub. ",
-        "The finding has not been independently verified, and no authentication test "
-        "was performed.\n\n",
+        f"Hello {safe_repo} maintainers,\n\n",
+        "CodeSentry found credential-shaped material in a public GitHub commit that may "
+        "need your review. This is an automated heuristic alert and has not been "
+        "independently verified; it may be a false positive and does not prove that the "
+        "value is valid, active, or owned by your "
+        "project. CodeSentry did not send the value to a provider or test it.\n\n",
+        "FINDING\n",
         f"Repository: {safe_repo}\n",
         f"Commit: {commit_url}\n",
-        f"File path: {safe_path}\n",
-        f"Line number: {line}\n",
-        f"Full path: {safe_path}:{line}\n",
-        f"View file: {file_url}\n\n",
-        "The credential value itself is intentionally omitted from this notice. ",
-        "Open the file link above and scroll to line number " + str(line) + "\n",
-        "to see the credential in context. If confirmed, rotate or revoke the credential ",
-        "and remove it from your code and history.\n\n",
-        "CodeSentry is an open source project that scans public GitHub commits to help "
-        "maintainers find accidentally exposed API keys and secrets before they are abused. "
-        "You can support the ",
-        "project and star it on GitHub: https://github.com/codder234/github-secret-monitor\n\n",
+        f"File and line: {safe_path}:{line}\n",
+        f"Source context: {file_url}\n\n",
+        "The credential value is not included in this email. Open the GitHub commit "
+        "yourself and review the cited location. If the value is genuine, revoke or "
+        "rotate it with its provider first, then remove it from the current code and "
+        "consider cleaning it from Git history.\n\n",
+        "PRIVATE OWNER PORTAL\n",
     ]
     portal_url = (
         _owner_portal_finding_url(safe_repo, finding_id)
@@ -239,14 +244,25 @@ def _draft_text(
         if finding_id is None:
             portal_url = f"{portal_url}?{urlencode({'repo': safe_repo})}"
         body_parts.append(
-            f"Private owner portal: {portal_url}\n"
-            "Sign in with the GitHub account that owns this personal repository to open "
-            "this specific masked finding. The provider-check button is available only "
-            "after you confirm that you own or are authorized to test that credential and "
-            "consent to the provider request. The portal re-fetches and fingerprint-checks "
-            "the value, then sends it only to a fixed read-only provider endpoint; it does "
-            "not display, store, or email the value.\n\n"
+            f"Open this finding: {portal_url}\n"
+            "Sign in with the GitHub account that owns this personal repository. The "
+            "link does not grant access by itself. In the portal, the finding stays "
+            "masked. Any provider check is optional, one finding at a time, and requires "
+            "you to confirm both your authority to test that credential and the provider "
+            "request. CodeSentry re-fetches and fingerprint-checks the source before a "
+            "supported read-only check; the value is not shown, stored, or emailed.\n\n"
         )
+    else:
+        body_parts.append(
+            "The private owner portal is temporarily unavailable. Review the commit "
+            "directly on GitHub and use the project website for current information.\n\n"
+        )
+    body_parts.append(
+        "ABOUT CODESENTRY\n"
+        f"Project website: {PROJECT_PUBLIC_URL}\n"
+        "Open-source repository (star or contribute): "
+        f"{PROJECT_REPOSITORY_URL}\n\n"
+    )
     if automatic:
         body_parts.append(
             "This notice was sent automatically by CodeSentry's disclosure workflow. "
@@ -613,15 +629,28 @@ def deliver_approved_draft(
     if disclosure_setting("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", "true").lower() != "true":
         raise ValueError("disclosure email delivery is disabled")
     draft = conn.execute(
-        """SELECT d.status, d.channel_type, d.subject, d.body, r.full_name, r.repo_id,
-                  d.reviewer, d.finding_id
-           FROM disclosure_drafts d JOIN repositories r ON r.repo_id = d.repo_id
+        """SELECT d.status, d.channel_type, r.full_name, r.repo_id,
+                  d.reviewer, d.finding_id, f.commit_sha, f.path, f.line_start, f.score
+           FROM disclosure_drafts d
+           JOIN repositories r ON r.repo_id = d.repo_id
+           JOIN findings f ON f.finding_id = d.finding_id
            WHERE d.draft_id = ?""",
         (draft_id,),
     ).fetchone()
     if draft is None:
         raise ValueError(f"disclosure draft {draft_id} does not exist")
-    status, channel, subject, body, full_name, repo_id, approver, finding_id = draft
+    (
+        status,
+        channel,
+        full_name,
+        repo_id,
+        approver,
+        finding_id,
+        commit_sha,
+        path,
+        line,
+        score,
+    ) = draft
     if status != "APPROVED":
         raise ValueError("only an approved draft can be delivered")
     automatic_approval = approver == AUTO_POLICY_REVIEWER
@@ -632,17 +661,6 @@ def deliver_approved_draft(
         raise ValueError("automatic disclosure delivery is disabled")
     if channel not in {"SECURITY_POLICY", "SECURITY_TXT", "AUTHORIZED_SECURITY_CONTACT"}:
         raise ValueError("email delivery requires an approved security contact route")
-    portal_finding_url = _owner_portal_finding_url(str(full_name), int(finding_id))
-    if portal_finding_url:
-        portal_line = f"Private owner portal: {portal_finding_url}"
-        if re.search(r"(?m)^Private owner portal: .*$", str(body)):
-            body = re.sub(r"(?m)^Private owner portal: .*$", portal_line, str(body))
-        else:
-            body = (
-                f"{str(body).rstrip()}\n\n{portal_line}\n"
-                "Sign in with the GitHub account that owns this personal repository "
-                "to open the specific finding.\n"
-            )
     verified_contacts = _verified_contacts
     if verified_contacts is None:
         verified_contacts = _discover_security_contacts(client, str(full_name))
@@ -660,6 +678,18 @@ def deliver_approved_draft(
     reply_to = disclosure_setting("CODESENTRY_DISCLOSURE_CONTACT_EMAIL")
     if not reply_to or not _EMAIL.fullmatch(reply_to):
         raise ValueError("CODESENTRY_DISCLOSURE_CONTACT_EMAIL must be a valid email address")
+    # Rebuild from current policy at send time. Old queued drafts may contain
+    # retired site/repository URLs or outdated portal wording.
+    subject, body = _draft_text(
+        str(full_name),
+        str(commit_sha),
+        str(path),
+        int(line),
+        float(score),
+        reply_to,
+        finding_id=int(finding_id),
+        automatic=automatic_approval,
+    )
     smtp_config = {
         "host": disclosure_setting("CODESENTRY_SMTP_HOST"),
         "username": disclosure_setting("CODESENTRY_SMTP_USERNAME"),

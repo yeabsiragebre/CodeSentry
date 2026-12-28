@@ -88,6 +88,12 @@ own secrets. It uses the Neon database directly during the scan, and the
 one-time SQLite migration tool is not a per-run publisher. Follow
 `docs/DEPLOYMENT_VERCEL_ACTIONS.md` for the platform setup and first-run checks.
 
+The scanner prints its run ID immediately after the run row is persisted. The
+Actions workflow uses that ID to preserve the 30-minute continuation even if a
+later summary or disclosure stage fails. A failure before any run is persisted
+does not queue another job, which avoids looping continuously on missing
+secrets or unavailable database infrastructure.
+
 ## Platform references
 
 - [Vercel Schedules](https://vercel.com/docs/schedules)

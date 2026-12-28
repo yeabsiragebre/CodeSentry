@@ -35,7 +35,7 @@ jobs:
       CODESENTRY_SMTP_PASSWORD: ${{ secrets.CODESENTRY_SMTP_PASSWORD }}
       CODESENTRY_SMTP_FROM: ${{ secrets.CODESENTRY_SMTP_FROM }}
       CODESENTRY_SMTP_FROM_NAME: ${{ vars.CODESENTRY_SMTP_FROM_NAME }}
-      CODESENTRY_OWNER_PORTAL_URL: ${{ vars.CODESENTRY_OWNER_PORTAL_URL }}
+      CODESENTRY_OWNER_PORTAL_URL: https://codesentryproject.vercel.app/owner
       CODESENTRY_DISCLOSURE_EMAIL_ENABLED: "true"
       CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED: "true"
       # GitHub-hosted runners are disposable. Avoid hydrating the entire Neon
@@ -118,6 +118,9 @@ jobs:
           exit "$scan_status"
 
       - name: Wait 30 minutes after this scan cycle
+        # The scanner emits the run ID immediately after persistence, so this
+        # still chains after an error later in scan/report processing. A
+        # preflight failure with no persisted run does not create a retry loop.
         if: ${{ always() && inputs.continue_scanning && steps.scan.outputs.run_id != '' }}
         run: sleep 1800
 

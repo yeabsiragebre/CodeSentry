@@ -115,6 +115,7 @@ def _run(
     start_page: int = 1,
     max_pages: int = 1,
     total_count: int | None = None,
+    on_run_started=None,
 ):
     conn = connect(str(tmp_path / "v6.sqlite"))
     migrate(conn)
@@ -146,8 +147,24 @@ def _run(
         clock=lambda: NOW,
         monotonic=lambda: 0.0,
         sleep=lambda _: None,
+        on_run_started=on_run_started,
     )
     return result, store, conn, client, calls, max_active
+
+
+def test_runner_announces_persisted_run_id_before_search_starts(tmp_path):
+    announced: list[int] = []
+    result, _, conn, client, calls, _ = _run(
+        tmp_path,
+        request_cap=5,
+        on_run_started=announced.append,
+    )
+    try:
+        assert announced == [result.run_id]
+        assert calls
+    finally:
+        client.close()
+        conn.close()
 
 
 def test_runner_persists_commit_provenance_and_finding(tmp_path, monkeypatch):
