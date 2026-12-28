@@ -11,6 +11,25 @@ class CommitSearchLockError(RuntimeError):
     """Raised when another commit-search process owns the database lock."""
 
 
+def _postgres_failure_summary(exc: Exception) -> str:
+    """Describe a PostgreSQL lock connection failure without exposing a DSN."""
+    sqlstate = getattr(exc, "sqlstate", None)
+    parts = [type(exc).__name__]
+    if isinstance(sqlstate, str) and len(sqlstate) == 5 and sqlstate.isalnum():
+        parts.append(f"SQLSTATE {sqlstate}")
+    if isinstance(sqlstate, str) and sqlstate.startswith("28"):
+        parts.append("authentication failed; check the unpooled database URL secret")
+    elif isinstance(sqlstate, str) and sqlstate.startswith("08"):
+        parts.append("connection failed; check Neon availability, host, and SSL settings")
+    elif sqlstate == "3D000":
+        parts.append("database does not exist; check the database name in the URL")
+    elif sqlstate == "53300":
+        parts.append("Neon rejected the connection because its connection limit was reached")
+    else:
+        parts.append("check the unpooled database URL and Neon connectivity")
+    return "; ".join(parts)
+
+
 class CommitSearchLock:
     """Hold an OS-managed lock for one database's commit-search run."""
 
@@ -44,7 +63,8 @@ class CommitSearchLock:
             except Exception as exc:
                 self._connection = None
                 raise CommitSearchLockError(
-                    f"PostgreSQL scan lock is unavailable ({type(exc).__name__})"
+                    "PostgreSQL scan lock connection failed ("
+                    f"{_postgres_failure_summary(exc)})"
                 ) from None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_file = self.path.open("a+b")
