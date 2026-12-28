@@ -63,3 +63,29 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
         lock.acquire()
 
     assert connection.closed
+
+
+def test_postgres_connection_detail_is_logged_with_connection_strings_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeOperationalError(Exception):
+        sqlstate = None
+
+    error = FakeOperationalError(
+        "could not translate host name 'neon.example' for "
+        "connection to postgresql://user:private-password@neon.example/db"
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(connect=lambda *args, **kwargs: (_ for _ in ()).throw(error)),
+    )
+
+    lock = CommitSearchLock("postgresql://user:private-password@neon.example/db")
+    with pytest.raises(CommitSearchLockError) as raised:
+        lock.acquire()
+
+    message = str(raised.value)
+    assert "could not translate host name" in message
+    assert "<redacted-url>" in message
+    assert "private-password" not in message

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 from typing import BinaryIO
 
@@ -27,6 +28,19 @@ def _postgres_failure_summary(exc: Exception) -> str:
         parts.append("Neon rejected the connection because its connection limit was reached")
     else:
         parts.append("check the unpooled database URL and Neon connectivity")
+    detail = str(exc).strip()
+    detail = re.sub(
+        r"(?i)\b(?:postgres(?:ql)?|https?)://[^\s\"']+",
+        "<redacted-url>",
+        detail,
+    )
+    detail = re.sub(
+        r"(?i)\b(password|passwd|pwd|token|secret|api[_-]?key)=([^\s&;]+)",
+        r"\1=<redacted>",
+        detail,
+    )
+    if detail:
+        parts.append(f"detail: {detail[:300]}")
     return "; ".join(parts)
 
 
