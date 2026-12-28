@@ -88,8 +88,7 @@ class CommitSearchLock:
                     except Exception:
                         pass
                 raise CommitSearchLockError(
-                    "PostgreSQL scan lock connection failed ("
-                    f"{_postgres_failure_summary(exc)})"
+                    f"PostgreSQL scan lock connection failed ({_postgres_failure_summary(exc)})"
                 ) from None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         lock_file = self.path.open("a+b")
