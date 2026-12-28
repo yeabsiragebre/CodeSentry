@@ -18,6 +18,7 @@ from typing import TextIO
 PROJECT_ROOT = Path(__file__).resolve().parent
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _RUN_ID = re.compile(r"(?i)\bRun\s+ID\s*:\s*(\d+)\b")
+_CONTACT_EMAIL = re.compile(r"^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$")
 
 
 class _RunIdTee:
@@ -152,6 +153,18 @@ def _invoke_scanner(arguments: list[str]) -> int:
 
 def _run_scan(arguments: list[str]) -> tuple[int, int | None]:
     """Run one scanner invocation, then its configured post-scan stages."""
+    if _enabled("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", default=True) and _enabled(
+        "CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED", default=True
+    ):
+        contact_email = os.getenv("CODESENTRY_DISCLOSURE_CONTACT_EMAIL", "").strip()
+        if not _CONTACT_EMAIL.fullmatch(contact_email):
+            print(
+                "Scan not started: CODESENTRY_DISCLOSURE_CONTACT_EMAIL must be set to a "
+                "valid monitored reply address while automatic disclosure delivery is enabled.",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 2, None
     scanner_output = _RunIdTee(sys.stdout)
     with contextlib.redirect_stdout(scanner_output):
         scan_status = _invoke_scanner(arguments)

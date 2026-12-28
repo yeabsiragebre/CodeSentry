@@ -7,6 +7,7 @@ from app.storage import db
 
 def test_post_scan_runs_when_scan_errors_after_persisting_run_id(monkeypatch):
     post_scan_runs: list[int] = []
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_CONTACT_EMAIL", "security@example.org")
 
     def fail_after_persisted_run(_arguments):
         print("Run ID: 47")
@@ -20,6 +21,23 @@ def test_post_scan_runs_when_scan_errors_after_persisting_run_id(monkeypatch):
 
     assert (status, run_id) == (1, 47)
     assert post_scan_runs == [47]
+
+
+def test_scan_preflight_rejects_missing_disclosure_contact(monkeypatch):
+    scanner_calls: list[bool] = []
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", "true")
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED", "true")
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_CONTACT_EMAIL", "")
+    monkeypatch.setattr(
+        main,
+        "_invoke_scanner",
+        lambda _arguments: scanner_calls.append(True) or 0,
+    )
+
+    status, run_id = main._run_scan([])
+
+    assert (status, run_id) == (2, None)
+    assert scanner_calls == []
 
 
 def test_completion_scheduler_waits_and_restarts_after_failed_persisted_run(monkeypatch, tmp_path):

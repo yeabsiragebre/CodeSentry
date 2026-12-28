@@ -55,6 +55,7 @@ environment named exactly `production`. Add these environment secrets:
 | `CODESENTRY_SMTP_USERNAME` | yes | SMTP login. |
 | `CODESENTRY_SMTP_PASSWORD` | yes | SMTP app password or provider credential. |
 | `CODESENTRY_SMTP_FROM` | yes | Sender address accepted by the SMTP account. |
+| `CODESENTRY_DISCLOSURE_CONTACT_EMAIL` | yes | Monitored project reply-to address used by disclosure delivery. |
 | `CODESENTRY_SMTP_PORT` | no | Defaults to `587` when blank. |
 
 Add these optional **environment variables** (not secrets) to the same
