@@ -121,11 +121,7 @@ def normalize_postgres_dsn(dsn: str) -> str:
     for name, value in query:
         if name.casefold() == "channel_binding":
             normalized = value.strip()
-            if (
-                len(normalized) >= 2
-                and normalized[0] == normalized[-1]
-                and normalized[0] in "\"'"
-            ):
+            if len(normalized) >= 2 and normalized[0] == normalized[-1] and normalized[0] in "\"'":
                 normalized = normalized[1:-1].strip()
             normalized = normalized.lower()
             if normalized not in {"disable", "prefer", "require"}:

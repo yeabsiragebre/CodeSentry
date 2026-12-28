@@ -98,16 +98,12 @@ def test_postgres_lock_normalizes_quoted_channel_binding_before_connect(
         return FakeConnection()
 
     monkeypatch.setitem(sys.modules, "psycopg", SimpleNamespace(connect=fake_connect))
-    lock = CommitSearchLock(
-        "postgresql://host/db?sslmode=require&channel_binding=%22require%22%0A"
-    )
+    lock = CommitSearchLock("postgresql://host/db?sslmode=require&channel_binding=%22require%22%0A")
 
     lock.acquire()
     lock.release()
 
-    assert received_dsn == [
-        "postgresql://host/db?sslmode=require&channel_binding=require"
-    ]
+    assert received_dsn == ["postgresql://host/db?sslmode=require&channel_binding=require"]
 
 
 def test_postgres_lock_closes_connection_if_lock_query_fails(
