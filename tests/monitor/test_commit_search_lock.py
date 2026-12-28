@@ -56,6 +56,40 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
             self.closed = True
 
     connection = FakeConnection()
+    call_options: dict[str, object] = {}
+
+    def fake_connect(*args: object, **kwargs: object) -> FakeConnection:
+        call_options.update(kwargs)
+        return connection
+
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(connect=fake_connect),
+    )
+    lock = CommitSearchLock("postgresql://host/db")
+
+    with pytest.raises(CommitSearchLockError, match="another commit-search process"):
+        lock.acquire()
+
+    assert connection.closed
+    assert call_options["connect_timeout"] == 15
+    assert call_options["application_name"] == "codesentry_scan_lock"
+
+
+def test_postgres_lock_closes_connection_if_lock_query_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeConnection:
+        closed = False
+
+        def execute(self, query: str, params: tuple[int, ...]) -> "FakeConnection":
+            raise OSError("socket closed")
+
+        def close(self) -> None:
+            self.closed = True
+
+    connection = FakeConnection()
     monkeypatch.setitem(
         sys.modules,
         "psycopg",
@@ -63,7 +97,7 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
     )
     lock = CommitSearchLock("postgresql://host/db")
 
-    with pytest.raises(CommitSearchLockError, match="another commit-search process"):
+    with pytest.raises(CommitSearchLockError, match="socket closed"):
         lock.acquire()
 
     assert connection.closed

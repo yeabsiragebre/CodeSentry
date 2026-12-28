@@ -58,24 +58,35 @@ class CommitSearchLock:
 
     def acquire(self) -> None:
         if self._postgres:
+            connection = None
             try:
                 import psycopg
 
-                self._connection = psycopg.connect(self.database_path, autocommit=True)
-                acquired = self._connection.execute(
+                connection = psycopg.connect(
+                    self.database_path,
+                    autocommit=True,
+                    connect_timeout=15,
+                    application_name="codesentry_scan_lock",
+                )
+                acquired = connection.execute(
                     "SELECT pg_try_advisory_lock(%s)", (self.lock_key,)
                 ).fetchone()[0]
                 if not acquired:
-                    self._connection.close()
-                    self._connection = None
+                    connection.close()
                     raise CommitSearchLockError(
                         "another commit-search process owns the PostgreSQL advisory lock"
                     )
+                self._connection = connection
                 return
             except CommitSearchLockError:
                 raise
             except Exception as exc:
                 self._connection = None
+                if connection is not None:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
                 raise CommitSearchLockError(
                     "PostgreSQL scan lock connection failed ("
                     f"{_postgres_failure_summary(exc)})"
