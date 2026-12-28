@@ -118,12 +118,17 @@ atexit.register(close_database_pool)
 
 def database_lock_target(local_path: str | Path) -> str | Path:
     """Return the target used for cross-process scanner serialization."""
-    return (
-        os.environ.get("DATABASE_URL_UNPOOLED")
-        or os.environ.get("CODESENTRY_DATABASE_URL_UNPOOLED")
-        or _postgres_dsn()
-        or local_path
-    )
+    codesentry_dsn = os.environ.get("CODESENTRY_DATABASE_URL")
+    legacy_dsn = os.environ.get("DATABASE_URL")
+    if codesentry_dsn:
+        return (
+            os.environ.get("CODESENTRY_DATABASE_URL_UNPOOLED")
+            or os.environ.get("DATABASE_URL_UNPOOLED")
+            or codesentry_dsn
+        )
+    if legacy_dsn:
+        return os.environ.get("DATABASE_URL_UNPOOLED") or legacy_dsn
+    return local_path
 
 
 def _postgres_pool() -> Any:
