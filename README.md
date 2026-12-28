@@ -31,6 +31,7 @@ CodeSentry searches **public GitHub commit messages** for credential-related phr
 - [Run a scan](#run-a-scan)
 - [Read scan results](#read-scan-results)
 - [Run the local web app](#run-the-local-web-app)
+- [Cloud deployment](#cloud-deployment)
 - [Disclosure and email](#disclosure-and-email)
 - [Coverage, limits, and known boundaries](#coverage-limits-and-known-boundaries)
 - [Testing and code quality](#testing-and-code-quality)
@@ -252,6 +253,20 @@ The local rules inspect template/mask markers, repetition, sequences and keyboar
 └── .env.example
 ```
 
+## Cloud deployment
+
+The repository includes a Vercel entry point for the FastAPI web app and a
+manually started, completion-driven GitHub Actions scan workflow. Vercel serves
+the public and owner web routes; GitHub Actions runs the long scan as a separate
+worker. The worker uses the shared Neon PostgreSQL database directly during the
+scan. It does not scan into temporary SQLite and copy a finished run afterward.
+
+See [the cloud deployment guide](docs/DEPLOYMENT_VERCEL_ACTIONS.md) before
+deploying. The guide lists the exact GitHub Environment secrets, Vercel
+variables, OAuth callback, one-time database setup, start/stop behavior, and
+smoke checks. A production deployment is not complete until those external
+settings are entered and verified.
+
 ## Requirements and local setup
 
 - Python 3.13 or newer
@@ -278,11 +293,10 @@ Start from `.env.example`. Important settings include:
 
 | Variable | Purpose |
 |---|---|
-| `GITHUB_TOKEN` | One GitHub API token. |
-| `GITHUB_TOKENS` | Optional comma-separated tokens for account rotation. Use only accounts and tokens you control. |
-| `GITHUB_USERNAMES` | Optional names associated with configured accounts for reporting. |
-| `DATABASE_URL` | Optional pooled PostgreSQL URL for shared runtime storage. When absent, local SQLite is used. |
-| `DATABASE_URL_UNPOOLED` | Direct PostgreSQL URL used for migration and session-level advisory locks. Keep private. |
+| `CODESENTRY_GITHUB_TOKEN` | One GitHub API token. The old `GITHUB_TOKEN` name remains a local compatibility alias. |
+| `CODESENTRY_GITHUB_TOKENS` | Comma-separated tokens for account rotation. The old `GITHUB_TOKENS` name remains a compatibility alias. Use only accounts and tokens you control. |
+| `CODESENTRY_DATABASE_URL` | Pooled PostgreSQL URL for shared runtime storage. When absent, local SQLite is used. `DATABASE_URL` remains a compatibility alias. |
+| `CODESENTRY_DATABASE_URL_UNPOOLED` | Direct PostgreSQL URL used for migration and session-level advisory locks. Keep private. `DATABASE_URL_UNPOOLED` remains a compatibility alias. |
 | `CODESENTRY_DB_POOL_SIZE` | Maximum pooled PostgreSQL connections per process; default `8`. |
 | `CODESENTRY_DB_PATH` | Local SQLite path; defaults to `data/CodeSentry.db`. Ignored when a PostgreSQL URL is configured. |
 | `CODESENTRY_SCAN_HOURS` | One-shot scan lookback; default `3.25`. |
@@ -298,7 +312,7 @@ Start from `.env.example`. Important settings include:
 | `CODESENTRY_LOCAL_REVIEW_ENABLED` | Enables deterministic post-scan local review; default `true`. |
 | `CODESENTRY_FINGERPRINT_KEY` | Private stable HMAC key required for owner-authorized provider checks. Use the same secret for scanner and web processes; rotating it disables checks for prior reviews. |
 | `CODESENTRY_V8_JWT_SECRET` | Secret used to sign owner-session tokens. Set a strong private value before enabling owner sign-in. |
-| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub OAuth application credentials for owner sign-in. Configure matching local callback URLs. |
+| `CODESENTRY_GITHUB_CLIENT_ID` / `CODESENTRY_GITHUB_CLIENT_SECRET` | GitHub OAuth application credentials for owner sign-in. The old `GITHUB_CLIENT_*` names remain compatibility aliases. |
 | `CODESENTRY_V8_BASE_URL` | Public base URL used for OAuth callbacks and owner links; keep the local default for local development. |
 | `CODESENTRY_V8_HOST` / `CODESENTRY_V8_PORT` | Optional server bind settings. `PORT` takes precedence when supplied by a host. |
 | `CODESENTRY_DISCLOSURE_EMAIL_ENABLED` | Enables SMTP delivery plumbing; default `true`. |
@@ -338,7 +352,7 @@ python main.py scan --help
 python main.py schedule
 ```
 
-The scheduler starts immediately, runs scanning and enabled post-scan work, waits 30 minutes, then begins another dynamically windowed scan. Keep exactly one process running under a supervisor. Do not start copies on a repeating timer. Use `--max-cycles N` for a finite controlled run. The scheduler and Docker image exist, but a remote scheduler, persistent worker service, and shared production database are not configured here.
+The local scheduler starts immediately, runs scanning and enabled post-scan work, waits 30 minutes, then begins another dynamically windowed scan. Keep exactly one process running under a supervisor. Do not start copies on a repeating timer. Use `--max-cycles N` for a finite controlled run. The cloud deployment guide describes the separate GitHub Actions loop; do not run the local scheduler at the same time as that cloud loop.
 
 ### Other commands
 
@@ -390,7 +404,7 @@ The public dashboard reads allowlisted aggregate endpoints. Counts are coarsened
 
 The owner portal uses GitHub OAuth and owner-scoped APIs for personal repositories that CodeSentry has indexed. It shows masked findings, account activity, and access state. Its filters operate on the findings currently loaded. Each provider check requires a separate owner action and confirmation. Result email is another opt-in action and contains only safe status and finding-link information. Provider checks also require a configured `CODESENTRY_FINGERPRINT_KEY`; when that key or the required provenance is missing, the check fails closed. Reviews created before the key was configured have no saved fingerprint and remain unavailable for checking; configuring the key does not backfill them. New reviews store a keyed fingerprint for later source re-fetch verification.
 
-The current web app is a **local prototype**. OAuth, session secrets, SMTP, public URL, and worker supervision still need production configuration. Both the web app and scanner use `DATABASE_URL` when present, so they can share durable Neon state; do not point an ephemeral Vercel filesystem at SQLite. PostgreSQL migrations are fail-closed: a database with unknown application tables is not adopted automatically.
+The Vercel entry point and production configuration checks are included, but Vercel, OAuth, Neon, SMTP, and GitHub Environment settings still need to be configured and smoke-tested. Both the web app and scanner use `CODESENTRY_DATABASE_URL` (or its compatibility alias `DATABASE_URL`) when present, so they share durable Neon state; do not point an ephemeral Vercel filesystem at SQLite. PostgreSQL migrations are fail-closed: a database with unknown application tables is not adopted automatically.
 
 ### Move local scan history to Neon
 

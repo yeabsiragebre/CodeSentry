@@ -54,6 +54,43 @@ STATIC_DIR = Path(__file__).resolve().parents[1] / "frontend"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Migrate the database on startup."""
+    if os.getenv("VERCEL_ENV") == "production":
+        required = {
+            "CODESENTRY_V8_BASE_URL": os.getenv("CODESENTRY_V8_BASE_URL", "").strip(),
+            "CODESENTRY_V8_JWT_SECRET": os.getenv("CODESENTRY_V8_JWT_SECRET", ""),
+            "CODESENTRY_GITHUB_CLIENT_ID": os.getenv("CODESENTRY_GITHUB_CLIENT_ID", ""),
+            "CODESENTRY_GITHUB_CLIENT_SECRET": os.getenv("CODESENTRY_GITHUB_CLIENT_SECRET", ""),
+            "CODESENTRY_GITHUB_TOKENS": os.getenv("CODESENTRY_GITHUB_TOKENS", ""),
+            "CODESENTRY_FINGERPRINT_KEY": os.getenv("CODESENTRY_FINGERPRINT_KEY", ""),
+        }
+        missing = sorted(name for name, value in required.items() if not value.strip())
+        database_url = os.getenv("CODESENTRY_DATABASE_URL") or os.getenv("DATABASE_URL")
+        if not database_url:
+            missing.append("CODESENTRY_DATABASE_URL")
+        base_url = required["CODESENTRY_V8_BASE_URL"]
+        if base_url and (not base_url.startswith("https://") or base_url.endswith("/")):
+            raise RuntimeError(
+                "Production CODESENTRY_V8_BASE_URL must be an HTTPS origin "
+                "without a trailing slash."
+            )
+        if len(required["CODESENTRY_V8_JWT_SECRET"]) < 32:
+            raise RuntimeError(
+                "Production CODESENTRY_V8_JWT_SECRET must be at least 32 characters."
+            )
+        email_enabled = os.getenv("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", "true").strip().lower()
+        if email_enabled in {"1", "true", "yes", "on"}:
+            for name in (
+                "CODESENTRY_SMTP_HOST",
+                "CODESENTRY_SMTP_USERNAME",
+                "CODESENTRY_SMTP_PASSWORD",
+                "CODESENTRY_SMTP_FROM",
+            ):
+                if not os.getenv(name, "").strip():
+                    missing.append(name)
+        if missing:
+            raise RuntimeError(
+                "Production configuration is incomplete: " + ", ".join(sorted(set(missing)))
+            )
     if not is_postgres_configured():
         DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = connect() if is_postgres_configured() else connect(str(DB_PATH))

@@ -106,19 +106,19 @@ class MultiAccountClient:
         if tokens is None:
             import os
 
-            env_tokens = os.getenv("GITHUB_TOKENS", "")
+            env_tokens = os.getenv("CODESENTRY_GITHUB_TOKENS", "") or os.getenv("GITHUB_TOKENS", "")
             if env_tokens:
                 tokens = [t.strip() for t in env_tokens.split(",") if t.strip()]
             else:
-                single = os.getenv("GITHUB_TOKEN")
+                single = os.getenv("CODESENTRY_GITHUB_TOKEN") or os.getenv("GITHUB_TOKEN")
                 tokens = [single] if single else []
         if isinstance(tokens, str):
             tokens = [t.strip() for t in tokens.split(",") if t.strip()]
 
         if not tokens:
             raise ValueError(
-                "No GitHub tokens configured. Set GITHUB_TOKENS (comma-separated) "
-                "or GITHUB_TOKEN (single) in your environment."
+                "No GitHub tokens configured. Set CODESENTRY_GITHUB_TOKENS or "
+                "CODESENTRY_GITHUB_TOKEN in your environment."
             )
 
         # Validate every token is a non-empty string; surface bad env values early.
@@ -126,7 +126,7 @@ class MultiAccountClient:
         if invalid:
             raise ValueError(
                 f"Invalid GitHub token(s) found: {len(invalid)} empty or non-string "
-                "value(s) in GITHUB_TOKENS/GITHUB_TOKEN. Check your .env for trailing "
+                "value(s) in the configured GitHub token variables. Check your .env for trailing "
                 "commas or whitespace-only entries."
             )
 

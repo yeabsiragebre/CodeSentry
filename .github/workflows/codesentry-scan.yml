@@ -1,0 +1,126 @@
+name: CodeSentry scheduled scan
+
+on:
+  workflow_dispatch:
+    inputs:
+      continue_scanning:
+        description: Start another scan 30 minutes after this cycle finishes
+        required: true
+        default: true
+        type: boolean
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: codesentry-production-scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Scan and process disclosures
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 350
+    env:
+      CODESENTRY_GITHUB_TOKENS: ${{ secrets.CODESENTRY_GITHUB_TOKENS }}
+      CODESENTRY_GITHUB_USERNAMES: ${{ secrets.CODESENTRY_GITHUB_USERNAMES }}
+      CODESENTRY_DATABASE_URL: ${{ secrets.CODESENTRY_DATABASE_URL }}
+      CODESENTRY_DATABASE_URL_UNPOOLED: ${{ secrets.CODESENTRY_DATABASE_URL_UNPOOLED }}
+      CODESENTRY_FINGERPRINT_KEY: ${{ secrets.CODESENTRY_FINGERPRINT_KEY }}
+      CODESENTRY_SMTP_HOST: ${{ secrets.CODESENTRY_SMTP_HOST }}
+      CODESENTRY_SMTP_PORT: ${{ secrets.CODESENTRY_SMTP_PORT }}
+      CODESENTRY_SMTP_USERNAME: ${{ secrets.CODESENTRY_SMTP_USERNAME }}
+      CODESENTRY_SMTP_PASSWORD: ${{ secrets.CODESENTRY_SMTP_PASSWORD }}
+      CODESENTRY_SMTP_FROM: ${{ secrets.CODESENTRY_SMTP_FROM }}
+      CODESENTRY_SMTP_FROM_NAME: ${{ vars.CODESENTRY_SMTP_FROM_NAME }}
+      CODESENTRY_OWNER_PORTAL_URL: ${{ vars.CODESENTRY_OWNER_PORTAL_URL }}
+      CODESENTRY_DISCLOSURE_EMAIL_ENABLED: "true"
+      CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED: "true"
+      # GitHub-hosted runners are disposable. Avoid hydrating the entire Neon
+      # history into a fresh temporary SQLite file on every scheduled cycle.
+      CODESENTRY_SCAN_STORAGE_MODE: "postgres"
+      CODESENTRY_SCAN_WORKERS: "16"
+      CODESENTRY_SCAN_PER_PAGE: "100"
+      CODESENTRY_SCAN_END_PAGE: "10"
+      CODESENTRY_SCAN_MAX_COMMITS: "0"
+      CODESENTRY_SCAN_MAX_SECONDS: "10800"
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install runtime dependencies
+        run: python -m pip install --disable-pip-version-check -r requirements-runtime.txt
+
+      - name: Validate required secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in \
+            CODESENTRY_GITHUB_TOKENS \
+            CODESENTRY_DATABASE_URL \
+            CODESENTRY_DATABASE_URL_UNPOOLED \
+            CODESENTRY_FINGERPRINT_KEY \
+            CODESENTRY_SMTP_HOST \
+            CODESENTRY_SMTP_USERNAME \
+            CODESENTRY_SMTP_PASSWORD \
+            CODESENTRY_SMTP_FROM; do
+            if [[ -z "${!name:-}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} )); then
+            printf 'Missing required Actions secrets: %s\n' "${missing[*]}" >&2
+            exit 1
+          fi
+          if [[ ${#CODESENTRY_FINGERPRINT_KEY} -lt 32 ]]; then
+            echo 'CODESENTRY_FINGERPRINT_KEY must contain at least 32 characters.' >&2
+            exit 1
+          fi
+
+      - name: Run one completion-window scan and post-scan work
+        id: scan
+        shell: bash
+        run: |
+          set +e
+          python main.py scan \
+            --scheduled-once \
+            --hours 4 \
+            --start-page 1 \
+            --max-pages-per-query 10 \
+            --per-page 100 \
+            --workers 16 \
+            --max-commits 0 \
+            --overlap-minutes 15 \
+            --max-seconds 10800 2>&1 | tee "$RUNNER_TEMP/codesentry-scan.log"
+          scan_status=${PIPESTATUS[0]}
+          set -e
+          run_id=$(sed -nE 's/.*Run ID:[[:space:]]*([0-9]+).*/\1/p' "$RUNNER_TEMP/codesentry-scan.log" | tail -n 1)
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "exit_code=$scan_status" >> "$GITHUB_OUTPUT"
+          if [[ -z "$run_id" ]]; then
+            echo 'The scanner did not report a persisted run ID.' >&2
+            exit 1
+          fi
+          if [[ "$scan_status" == 0 || "$scan_status" == 2 ]]; then
+            exit 0
+          fi
+          echo "Scan or post-scan processing returned exit $scan_status for run $run_id." >&2
+          exit "$scan_status"
+
+      - name: Wait 30 minutes after this scan cycle
+        if: ${{ always() && inputs.continue_scanning && steps.scan.outputs.run_id != '' }}
+        run: sleep 1800
+
+      - name: Queue the next scan cycle
+        if: ${{ always() && inputs.continue_scanning && steps.scan.outputs.run_id != '' }}
+        run: gh workflow run codesentry-scan.yml --ref main --field continue_scanning=true

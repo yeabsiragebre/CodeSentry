@@ -98,18 +98,45 @@ function Get-ProjectSetting([string]$Name, [string]$Default = '') {
 }
 
 # Read GitHub account configuration from the local ignored .env; never print or pass tokens in args.
-# Supports GITHUB_TOKENS (comma-separated, multi-account rotation) or GITHUB_TOKEN (single).
+# Prefer the canonical CodeSentry variable names and retain the original names as aliases.
+$originalCodeSentryToken = $env:CODESENTRY_GITHUB_TOKEN
+$originalCodeSentryTokens = $env:CODESENTRY_GITHUB_TOKENS
 $originalToken = $env:GITHUB_TOKEN
 $originalTokens = $env:GITHUB_TOKENS
 $loadedToken = $false
 $envFile = Join-Path $projectRoot '.env'
-if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and (Test-Path -LiteralPath $envFile)) {
+if ([string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKENS) -and (Test-Path -LiteralPath $envFile)) {
+    foreach ($line in Get-Content -LiteralPath $envFile) {
+        if ($line -match '^\s*CODESENTRY_GITHUB_TOKENS\s*=\s*(.*?)\s*$') {
+            $candidate = $Matches[1].Trim().Trim('"').Trim("'")
+            if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+                $env:CODESENTRY_GITHUB_TOKENS = $candidate
+                $loadedToken = $true
+                break
+            }
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKEN) -and (Test-Path -LiteralPath $envFile)) {
+    foreach ($line in Get-Content -LiteralPath $envFile) {
+        if ($line -match '^\s*CODESENTRY_GITHUB_TOKEN\s*=\s*(.*?)\s*$') {
+            $candidate = $Matches[1].Trim().Trim('"').Trim("'")
+            if (-not [string]::IsNullOrWhiteSpace($candidate)) {
+                $env:CODESENTRY_GITHUB_TOKEN = $candidate
+                $loadedToken = $true
+                break
+            }
+        }
+    }
+}
+if ([string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKENS) -and
+    [string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKEN) -and
+    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and
+    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN) -and (Test-Path -LiteralPath $envFile)) {
     foreach ($line in Get-Content -LiteralPath $envFile) {
         if ($line -match '^\s*GITHUB_TOKENS\s*=\s*(.*?)\s*$') {
             $candidate = $Matches[1].Trim().Trim('"').Trim("'")
             if (-not [string]::IsNullOrWhiteSpace($candidate)) {
-                # The configured account pool takes precedence over an inherited
-                # single-token GITHUB_TOKEN so rotation is not silently disabled.
                 $env:GITHUB_TOKENS = $candidate
                 $loadedToken = $true
                 break
@@ -117,9 +144,10 @@ if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and (Test-Path -LiteralPat
         }
     }
 }
-if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and
-    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN) -and
-    (Test-Path -LiteralPath $envFile)) {
+if ([string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKENS) -and
+    [string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKEN) -and
+    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and
+    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN) -and (Test-Path -LiteralPath $envFile)) {
     foreach ($line in Get-Content -LiteralPath $envFile) {
         if ($line -match '^\s*GITHUB_TOKEN\s*=\s*(.*?)\s*$') {
             $candidate = $Matches[1].Trim().Trim('"').Trim("'")
@@ -131,7 +159,12 @@ if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and
         }
     }
 }
-if ([string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) { throw 'No GitHub tokens configured. Set GITHUB_TOKENS or GITHUB_TOKEN in .env or the current PowerShell session.' }
+if ([string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKENS) -and
+    [string]::IsNullOrWhiteSpace($env:CODESENTRY_GITHUB_TOKEN) -and
+    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKENS) -and
+    [string]::IsNullOrWhiteSpace($env:GITHUB_TOKEN)) {
+    throw 'No GitHub tokens configured. Set CODESENTRY_GITHUB_TOKENS or CODESENTRY_GITHUB_TOKEN in .env or the current PowerShell session.'
+}
 
 # Pass supported local-review settings to the scanner process without putting
 # secret values in command arguments or console output.
@@ -286,6 +319,10 @@ try {
 } finally {
     Pop-Location -ErrorAction SilentlyContinue
     if ($loadedToken) {
+        if ($null -ne $originalCodeSentryTokens) { $env:CODESENTRY_GITHUB_TOKENS = $originalCodeSentryTokens }
+        else { Remove-Item Env:CODESENTRY_GITHUB_TOKENS -ErrorAction SilentlyContinue }
+        if ($null -ne $originalCodeSentryToken) { $env:CODESENTRY_GITHUB_TOKEN = $originalCodeSentryToken }
+        else { Remove-Item Env:CODESENTRY_GITHUB_TOKEN -ErrorAction SilentlyContinue }
         if ($null -ne $originalTokens) { $env:GITHUB_TOKENS = $originalTokens }
         else { Remove-Item Env:GITHUB_TOKENS -ErrorAction SilentlyContinue }
         if ($null -ne $originalToken) { $env:GITHUB_TOKEN = $originalToken }

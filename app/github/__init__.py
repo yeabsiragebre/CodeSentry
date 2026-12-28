@@ -41,8 +41,9 @@ def create_multi_account_client(
         Configured MultiAccountClient instance
 
     Environment variables (used when tokens=None):
-        GITHUB_TOKENS: Comma-separated tokens (takes priority)
-        GITHUB_TOKEN: Single token (fallback if GITHUB_TOKENS not set)
+        CODESENTRY_GITHUB_TOKENS: Comma-separated tokens (takes priority)
+        CODESENTRY_GITHUB_TOKEN: Single token (fallback if token list is unset)
+        GITHUB_TOKENS/GITHUB_TOKEN: Legacy compatibility aliases
     """
     return MultiAccountClient(
         tokens=tokens,
