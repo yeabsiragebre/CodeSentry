@@ -153,9 +153,8 @@ def _invoke_scanner(arguments: list[str]) -> int:
 
 def _run_scan(arguments: list[str]) -> tuple[int, int | None]:
     """Run one scanner invocation, then its configured post-scan stages."""
-    if (
-        _enabled("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", default=True)
-        and _enabled("CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED", default=True)
+    if _enabled("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", default=True) and _enabled(
+        "CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED", default=True
     ):
         contact_email = os.getenv("CODESENTRY_DISCLOSURE_CONTACT_EMAIL", "").strip()
         if not _CONTACT_EMAIL.fullmatch(contact_email):
