@@ -44,7 +44,7 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
     class FakeConnection:
         closed = False
 
-        def execute(self, query: str, params: tuple[int, ...]) -> "FakeConnection":
+        def execute(self, query: str, params: tuple[int, ...]) -> FakeConnection:
             assert query == "SELECT pg_try_advisory_lock(%s)"
             assert params
             return self
@@ -56,10 +56,74 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
             self.closed = True
 
     connection = FakeConnection()
-    monkeypatch.setitem(sys.modules, "psycopg", SimpleNamespace(connect=lambda **_: connection))
+    call_options: dict[str, object] = {}
+
+    def fake_connect(*args: object, **kwargs: object) -> FakeConnection:
+        call_options.update(kwargs)
+        return connection
+
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(connect=fake_connect),
+    )
     lock = CommitSearchLock("postgresql://host/db")
 
     with pytest.raises(CommitSearchLockError, match="another commit-search process"):
         lock.acquire()
 
     assert connection.closed
+    assert call_options["connect_timeout"] == 15
+    assert call_options["application_name"] == "codesentry_scan_lock"
+
+
+def test_postgres_lock_closes_connection_if_lock_query_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeConnection:
+        closed = False
+
+        def execute(self, query: str, params: tuple[int, ...]) -> FakeConnection:
+            raise OSError("socket closed")
+
+        def close(self) -> None:
+            self.closed = True
+
+    connection = FakeConnection()
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(connect=lambda *args, **kwargs: connection),
+    )
+    lock = CommitSearchLock("postgresql://host/db")
+
+    with pytest.raises(CommitSearchLockError, match="socket closed"):
+        lock.acquire()
+
+    assert connection.closed
+
+
+def test_postgres_connection_detail_is_logged_with_connection_strings_redacted(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class FakeOperationalError(Exception):
+        sqlstate = None
+
+    error = FakeOperationalError(
+        "could not translate host name 'neon.example' for "
+        "connection to postgresql://user:private-password@neon.example/db"
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(connect=lambda *args, **kwargs: (_ for _ in ()).throw(error)),
+    )
+
+    lock = CommitSearchLock("postgresql://user:private-password@neon.example/db")
+    with pytest.raises(CommitSearchLockError) as raised:
+        lock.acquire()
+
+    message = str(raised.value)
+    assert "could not translate host name" in message
+    assert "<redacted-url>" in message
+    assert "private-password" not in message

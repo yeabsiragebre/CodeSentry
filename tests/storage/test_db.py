@@ -10,6 +10,45 @@ from app.storage import db
 from app.storage.versions import DB_SCHEMA_VERSION
 
 
+def test_database_lock_target_pairs_canonical_and_unpooled_urls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CODESENTRY_DATABASE_URL", "postgresql://codesentry-pooled/db")
+    monkeypatch.setenv("CODESENTRY_DATABASE_URL_UNPOOLED", "postgresql://codesentry-direct/db")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://legacy-pooled/db")
+    monkeypatch.setenv("DATABASE_URL_UNPOOLED", "postgresql://legacy-direct/db")
+
+    assert db.database_lock_target("local.db") == "postgresql://codesentry-direct/db"
+
+
+def test_database_lock_target_falls_back_to_legacy_pair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "CODESENTRY_DATABASE_URL",
+        "CODESENTRY_DATABASE_URL_UNPOOLED",
+        "DATABASE_URL_UNPOOLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://legacy-pooled/db")
+
+    assert db.database_lock_target("local.db") == "postgresql://legacy-pooled/db"
+
+
+def test_database_lock_target_uses_local_path_without_postgres(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name in (
+        "CODESENTRY_DATABASE_URL",
+        "CODESENTRY_DATABASE_URL_UNPOOLED",
+        "DATABASE_URL",
+        "DATABASE_URL_UNPOOLED",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    assert db.database_lock_target("local.db") == "local.db"
+
+
 def test_connect_memory():
     """Test connecting to in-memory database."""
     conn = db.connect(None)

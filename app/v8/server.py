@@ -29,6 +29,7 @@ from app.storage.db import connect, is_postgres_configured, migrate
 from app.storage.versions import DB_SCHEMA_VERSION
 from app.v8 import __version__
 from app.v8.auth_routes import router as auth_router
+from app.v8.configuration import is_production_https_origin, normalize_public_origin
 from app.v8.console import router as operator_router
 from app.v8.local_dashboard import router as local_dashboard_router
 from app.v8.middleware import SecurityMiddleware
@@ -36,7 +37,9 @@ from app.v8.owner import router as owner_router
 from app.v8.public import public_stats
 from app.v8.public import router as public_router
 
-V8_BASE_URL = os.environ.get("CODESENTRY_V8_BASE_URL", "http://127.0.0.1:8766")
+V8_BASE_URL = normalize_public_origin(
+    os.environ.get("CODESENTRY_V8_BASE_URL", ""), "http://127.0.0.1:8766"
+)
 V8_HOST = os.environ.get("CODESENTRY_V8_HOST", "127.0.0.1")
 V8_PORT = int(os.environ.get("PORT", os.environ.get("CODESENTRY_V8_PORT", "8766")))
 
@@ -67,11 +70,11 @@ async def lifespan(app: FastAPI):
         database_url = os.getenv("CODESENTRY_DATABASE_URL") or os.getenv("DATABASE_URL")
         if not database_url:
             missing.append("CODESENTRY_DATABASE_URL")
-        base_url = required["CODESENTRY_V8_BASE_URL"]
-        if base_url and (not base_url.startswith("https://") or base_url.endswith("/")):
+        base_url = normalize_public_origin(required["CODESENTRY_V8_BASE_URL"], "")
+        if base_url and not is_production_https_origin(base_url):
             raise RuntimeError(
-                "Production CODESENTRY_V8_BASE_URL must be an HTTPS origin "
-                "without a trailing slash."
+                "Production CODESENTRY_V8_BASE_URL must be an HTTPS origin only "
+                "(no path, query, or fragment)."
             )
         if len(required["CODESENTRY_V8_JWT_SECRET"]) < 32:
             raise RuntimeError(

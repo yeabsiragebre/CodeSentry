@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from sqlite3 import Connection
 from typing import Any
 
+from app.v8.configuration import normalize_public_origin
 from app.v8.database import (
     cleanup_expired_sessions,
     get_session,
@@ -124,7 +125,7 @@ GITHUB_CLIENT_SECRET = _get_env("CODESENTRY_GITHUB_CLIENT_SECRET") or _get_env(
     "GITHUB_CLIENT_SECRET"
 )
 
-V8_BASE_URL = _get_env("CODESENTRY_V8_BASE_URL", "http://127.0.0.1:8766")
+V8_BASE_URL = normalize_public_origin(_get_env("CODESENTRY_V8_BASE_URL"), "http://127.0.0.1:8766")
 
 
 # ---------------------------------------------------------------------------
