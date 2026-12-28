@@ -44,7 +44,7 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
     class FakeConnection:
         closed = False
 
-        def execute(self, query: str, params: tuple[int, ...]) -> "FakeConnection":
+        def execute(self, query: str, params: tuple[int, ...]) -> FakeConnection:
             assert query == "SELECT pg_try_advisory_lock(%s)"
             assert params
             return self
@@ -83,7 +83,7 @@ def test_postgres_lock_closes_connection_if_lock_query_fails(
     class FakeConnection:
         closed = False
 
-        def execute(self, query: str, params: tuple[int, ...]) -> "FakeConnection":
+        def execute(self, query: str, params: tuple[int, ...]) -> FakeConnection:
             raise OSError("socket closed")
 
         def close(self) -> None:
