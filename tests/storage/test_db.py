@@ -26,6 +26,30 @@ from app.storage.versions import DB_SCHEMA_VERSION
             "postgresql://user:password@host/db?channel_binding=require",
         ),
         (
+            "postgresql://user:password@host/db?channel_binding=%22require%22%0A%22",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=%E2%80%9Crequire%E2%80%9D",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=%2522require%2522",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=%252522require%252522",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?channel_binding=%5C%22require%5C%22",
+            "postgresql://user:password@host/db?channel_binding=require",
+        ),
+        (
+            "postgresql://user:password@host/db?CHANNEL_BINDING=%22PREFER%22",
+            "postgresql://user:password@host/db?channel_binding=prefer",
+        ),
+        (
             "'postgresql://user:password@host/db?channel_binding=prefer'",
             "postgresql://user:password@host/db?channel_binding=prefer",
         ),
@@ -48,6 +72,23 @@ def test_normalize_postgres_dsn_rejects_invalid_channel_binding_without_echoing_
         )
 
     assert "private-password" not in str(raised.value)
+
+
+def test_normalize_postgres_dsn_keeps_strongest_duplicate_channel_binding() -> None:
+    source = (
+        "postgresql://user:password@host/db?sslmode=require"
+        "&channel_binding=prefer&channel_binding=disable&channel_binding=require"
+    )
+
+    assert db.normalize_postgres_dsn(source) == (
+        "postgresql://user:password@host/db?sslmode=require&channel_binding=require"
+    )
+
+
+def test_normalize_postgres_dsn_leaves_non_postgres_values_untouched() -> None:
+    source = "sqlite:///tmp/codesentry.db?channel_binding=not-a-postgres-setting"
+
+    assert db.normalize_postgres_dsn(source) == source
 
 
 def test_database_lock_target_pairs_canonical_and_unpooled_urls(
