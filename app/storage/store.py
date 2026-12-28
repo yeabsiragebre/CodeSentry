@@ -549,7 +549,11 @@ class Store:
                       SUM(CASE WHEN status = 'SKIPPED_KNOWN' THEN 1 ELSE 0 END),
                       SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END),
                       COALESCE(SUM(files_inspected), 0),
-                      COALESCE(SUM(MAX(files_changed - files_inspected, 0)), 0)
+                      COALESCE(SUM(CASE
+                          WHEN files_changed > files_inspected
+                          THEN files_changed - files_inspected
+                          ELSE 0
+                      END), 0)
                FROM run_commits WHERE run_id = ?""",
             (run_id,),
         ).fetchone()
@@ -718,7 +722,11 @@ class Store:
                       SUM(CASE WHEN status = 'SKIPPED_KNOWN' THEN 1 ELSE 0 END),
                       SUM(CASE WHEN status = 'FAILED' THEN 1 ELSE 0 END),
                       COALESCE(SUM(files_inspected), 0),
-                      COALESCE(SUM(MAX(files_changed - files_inspected, 0)), 0),
+                      COALESCE(SUM(CASE
+                          WHEN files_changed > files_inspected
+                          THEN files_changed - files_inspected
+                          ELSE 0
+                      END), 0),
                       COUNT(DISTINCT repo_id)
                FROM run_commits WHERE run_id = ?""",
             (run_id,),
