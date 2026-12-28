@@ -48,8 +48,8 @@ environment named exactly `production`. Add these environment secrets:
 | Secret | Required | Purpose |
 |---|---:|---|
 | `CODESENTRY_GITHUB_TOKENS` | yes | Comma-separated PAT pool used by the scanner and owner API. |
-| `CODESENTRY_DATABASE_URL` | yes | Neon pooled URL. |
-| `CODESENTRY_DATABASE_URL_UNPOOLED` | yes | Neon direct URL for PostgreSQL lock coordination. |
+| `CODESENTRY_DATABASE_URL` or `DATABASE_URL` | yes | Neon pooled URL. The workflow accepts either secret name. |
+| `CODESENTRY_DATABASE_URL_UNPOOLED` or `DATABASE_URL_UNPOOLED` | yes | Neon direct URL for PostgreSQL lock coordination. The workflow accepts either secret name. |
 | `CODESENTRY_FINGERPRINT_KEY` | yes | Stable private key shared with Vercel. Use at least 32 characters. |
 | `CODESENTRY_SMTP_HOST` | yes | SMTP server host. |
 | `CODESENTRY_SMTP_USERNAME` | yes | SMTP login. |
@@ -81,8 +81,8 @@ if preview deployments should have working owner sign-in and database access.
 
 | Vercel variable | Value |
 |---|---|
-| `CODESENTRY_DATABASE_URL` | Same Neon pooled URL as the Actions secret. |
-| `CODESENTRY_DATABASE_URL_UNPOOLED` | Same Neon direct URL; useful for supported maintenance operations. |
+| `CODESENTRY_DATABASE_URL` | Same Neon pooled URL as the Actions secret. (`DATABASE_URL` is also accepted by the app.) |
+| `CODESENTRY_DATABASE_URL_UNPOOLED` | Same Neon direct URL; useful for supported maintenance operations. (`DATABASE_URL_UNPOOLED` is also accepted.) |
 | `CODESENTRY_V8_BASE_URL` | Canonical public HTTPS origin, with no trailing slash. |
 | `CODESENTRY_V8_JWT_SECRET` | Private random secret, at least 32 characters. |
 | `CODESENTRY_GITHUB_CLIENT_ID` | GitHub OAuth App client ID. |
