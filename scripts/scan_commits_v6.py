@@ -129,7 +129,11 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     default_db_path = os.getenv("CODESENTRY_DB_PATH", "data/CodeSentry.db")
-    use_postgres = is_postgres_configured() and args.db is None
+    try:
+        use_postgres = is_postgres_configured() and args.db is None
+    except ValueError as exc:
+        print(f"Scan not started: invalid PostgreSQL connection setting ({exc}).", file=sys.stderr)
+        return 2
     db_path = args.db or default_db_path
     if args.health:
         if not use_postgres and not Path(db_path).exists():
@@ -176,7 +180,11 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if not use_postgres:
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-    lock_target = database_lock_target(db_path) if use_postgres else Path(db_path)
+    try:
+        lock_target = database_lock_target(db_path) if use_postgres else Path(db_path)
+    except ValueError as exc:
+        print(f"Scan not started: invalid PostgreSQL connection setting ({exc}).", file=sys.stderr)
+        return 2
     scan_lock = CommitSearchLock(lock_target)
     try:
         scan_lock.acquire()

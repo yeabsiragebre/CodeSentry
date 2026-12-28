@@ -16,12 +16,13 @@ from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, unquote, urlencode, urlsplit, urlunsplit
 
 from .versions import DB_SCHEMA_VERSION
 
 _PG_POOL: Any = None
 _PG_DSN: str | None = None
+_URI_EDGE_WRAPPERS = " \t\r\n\v\f\x00\\\"'“”‘’„‟«»‹›"
 _IDENTITY_COLUMNS = {
     "coverage_events": "event_id",
     "disclosure_delivery_attempts": "attempt_id",
@@ -105,9 +106,7 @@ def normalize_postgres_dsn(dsn: str) -> str:
     though the intended setting is valid. Normalize only this known URI
     parameter and reject unsupported values without including the DSN in errors.
     """
-    cleaned = dsn.strip()
-    if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in "\"'":
-        cleaned = cleaned[1:-1].strip()
+    cleaned = dsn.strip(_URI_EDGE_WRAPPERS)
 
     try:
         parsed = urlsplit(cleaned)
@@ -118,19 +117,40 @@ def normalize_postgres_dsn(dsn: str) -> str:
 
     query = parse_qsl(parsed.query, keep_blank_values=True)
     normalized_query: list[tuple[str, str]] = []
+    channel_binding: str | None = None
+    channel_binding_rank = {"disable": 0, "prefer": 1, "require": 2}
     for name, value in query:
         if name.casefold() == "channel_binding":
-            normalized = value.strip()
-            if len(normalized) >= 2 and normalized[0] == normalized[-1] and normalized[0] in "\"'":
-                normalized = normalized[1:-1].strip()
+            normalized = value
+            # GitHub/PowerShell copy-paste can leave encoded quotes, escaped
+            # quotes, Unicode quote marks, or a newline followed by another
+            # quote at either edge. Decode at most three layers, then strip
+            # only edge wrapper characters; embedded junk remains invalid.
+            for _ in range(3):
+                decoded = unquote(normalized)
+                if decoded == normalized:
+                    break
+                normalized = decoded
+            normalized = normalized.strip(_URI_EDGE_WRAPPERS)
             normalized = normalized.lower()
             if normalized not in {"disable", "prefer", "require"}:
                 raise ValueError(
                     "PostgreSQL channel_binding must be disable, prefer, or require; "
                     "remove surrounding quotes or line breaks from the setting."
                 )
-            value = normalized
-        normalized_query.append((name, value))
+            if (
+                channel_binding is None
+                or channel_binding_rank[normalized] > channel_binding_rank[channel_binding]
+            ):
+                channel_binding = normalized
+        else:
+            normalized_query.append((name, value))
+
+    if channel_binding is not None:
+        # Duplicate parameters can appear when connection strings are joined.
+        # Keep the strongest valid setting so a trailing weaker value cannot
+        # silently override an explicit `require`.
+        normalized_query.append(("channel_binding", channel_binding))
 
     return urlunsplit(
         (parsed.scheme, parsed.netloc, parsed.path, urlencode(normalized_query), parsed.fragment)

@@ -205,7 +205,14 @@ def _schedule(max_cycles: int = 0) -> int:
     from app.storage.db import database_lock_target
 
     database_path = Path(os.getenv("CODESENTRY_DB_PATH", "data/CodeSentry.db"))
-    lock_target = database_lock_target(database_path)
+    try:
+        lock_target = database_lock_target(database_path)
+    except ValueError as exc:
+        print(
+            f"Scheduler not started: invalid PostgreSQL connection setting ({exc}).",
+            file=sys.stderr,
+        )
+        return 2
     if isinstance(lock_target, Path):
         lock_target = lock_target.with_name(f"{lock_target.name}.scheduler")
     scheduler_lock = CommitSearchLock(lock_target, lock_key=0x434F444553434844)
