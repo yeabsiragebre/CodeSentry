@@ -56,7 +56,11 @@ def test_postgres_lock_busy_is_distinct_from_connection_failure(
             self.closed = True
 
     connection = FakeConnection()
-    monkeypatch.setitem(sys.modules, "psycopg", SimpleNamespace(connect=lambda **_: connection))
+    monkeypatch.setitem(
+        sys.modules,
+        "psycopg",
+        SimpleNamespace(connect=lambda *args, **kwargs: connection),
+    )
     lock = CommitSearchLock("postgresql://host/db")
 
     with pytest.raises(CommitSearchLockError, match="another commit-search process"):
