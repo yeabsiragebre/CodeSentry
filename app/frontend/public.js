@@ -127,7 +127,16 @@
       card.append(create('b', label), create('span', typeof value === 'number' ? format(value) : value));
       target.append(card);
     }
-    status.textContent = `Finished ${scan.finished_at ? new Date(scan.finished_at).toLocaleString() : 'time unavailable'}${scan.stop_reason ? ` ? stop reason: ${scan.stop_reason}` : ''}`;
+    const finishedAt = Date.parse(scan.finished_at || '');
+    let age = 'time unavailable';
+    if (Number.isFinite(finishedAt)) {
+      const seconds = Math.max(0, Math.floor((Date.now() - finishedAt) / 1000));
+      age = seconds < 60 ? 'under a minute ago'
+        : seconds < 3600 ? `${Math.floor(seconds / 60)} min ago`
+          : seconds < 86400 ? `${Math.floor(seconds / 3600)} hr ago`
+            : `${Math.floor(seconds / 86400)} days ago`;
+    }
+    status.textContent = `Finished ${scan.finished_at ? new Date(scan.finished_at).toLocaleString() : 'time unavailable'} · ${age}${scan.stop_reason ? ` · stop reason: ${scan.stop_reason}` : ''}`;
   }
 
   let refreshInFlight = false;
@@ -319,12 +328,16 @@
     ];
     function render() {
       output.replaceChildren();
+      let matched = 0;
+      let placeholders = 0;
       input.value.split('\n').forEach((line, i) => {
         const rule = rules.find(([, pattern]) => pattern.test(line));
         if (!rule) return;
+        matched += 1;
         const match = line.match(rule[1]);
         const value = match[1] || match[0];
         const fake = /example|fake|dummy|changeme|xxxx|your[_-]/i.test(value);
+        if (fake) placeholders += 1;
         const item = create('li', '', fake ? 'soft' : '');
         item.append(create('b', `Line ${i + 1}: ${rule[0]}`), create('span', fake ? 'Looks like a placeholder' : 'Candidate for review'), create('code', `${value.slice(0, 4)}••••••`));
         output.append(item);
@@ -334,6 +347,8 @@
         item.append(create('b', 'No pattern matched.'), create('span', 'That does not prove the text is safe.'));
         output.append(item);
       }
+      const status = byId('lab-scanner-status');
+      if (status) status.textContent = `${matched} local example line${matched === 1 ? '' : 's'} matched; ${placeholders} ${placeholders === 1 ? 'looks' : 'look'} placeholder-like. This illustration is not a production scan.`;
     }
     input.addEventListener('input', render);
     render();
