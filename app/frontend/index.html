@@ -5,10 +5,10 @@
 <title>CodeSentry | Watching public commits for leaked secrets</title>
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=60">
+<link rel="stylesheet" href="/static/style.css?v=61">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
-<script type="module" src="/static/visualizations.js?v=60"></script>
-<script src="/static/public.js?v=60" defer></script>
+<script type="module" src="/static/visualizations.js?v=61"></script>
+<script src="/static/public.js?v=61" defer></script>
 <script src="/static/owner_portal.js?v=57" defer></script>
 </head>
 <body>
@@ -22,12 +22,12 @@
 
 <dl class="insights"><div><dt>Busiest published day</dt><dd id="i-peak">…</dd></div><div><dt>Days with a published count</dt><dd id="i-days">…</dd></div><div><dt>API health</dt><dd id="i-health">…</dd></div></dl>
 <section id="activity" class="panel "><div class="head"><h2>Seven-day activity</h2><p>Candidate findings per day. Drag to rotate, double-click to reset. “&lt;10” means below the publication threshold, or none.</p></div><canvas id="skyline" tabindex="0" role="img" aria-label="Seven-day 3D bar chart. Arrow keys rotate."></canvas><div class="row"><div id="spark"></div><button id="csv" type="button">Download CSV</button></div><details><summary>View as table</summary><table><tbody id="table"></tbody></table></details></section>
-<div class="pair"><section id="volume" class="panel "><div class="head"><h2>Feature explorer</h2><p>Each star is a part of CodeSentry. Select one to open its three sections.</p></div><canvas id="galaxy" tabindex="0" role="img" aria-label="Project features as dots in 3D. The list beside it works by keyboard."></canvas><p id="volume-total"></p></section>
-<section id="milestones" class="panel "><div class="head"><h2>Milestones</h2><p>Each total against its next milestone.</p></div><canvas id="rings" tabindex="0" role="img" aria-label="Milestone rings. Arrow keys rotate."></canvas><ul id="ring-legend"></ul></section>
+<div class="pair"><section id="volume" class="panel "><div class="head"><h2>Feature explorer</h2><p>Each star is a part of CodeSentry. Select one to open its three sections; tap the focused star again to return to the overview.</p></div><canvas id="galaxy" tabindex="0" role="img" aria-label="Project features as stars in 3D. Drag to rotate, pinch to zoom, and select a star to inspect it."></canvas><p id="volume-total"></p></section>
+<section id="milestones" class="panel "><div class="head"><h2>Scan instruments</h2><p>Public totals against their next milestone, with a halo for the latest run's rounded page coverage.</p></div><canvas id="rings" tabindex="0" role="img" aria-label="Scan metric rings and latest-run coverage halo. Arrow keys rotate."></canvas><p id="coverage-note" class="scene-note" role="status">Loading latest-run coverage…</p><ul id="ring-legend"></ul></section>
 </div>
 <section id="how" class="panel">
-  <div class="head"><h2>From commit to notice</h2><p>Select a stage to see what happens there.</p></div>
-  <canvas id="pipeline" tabindex="0" role="img" aria-label="Six-stage pipeline. Arrow keys rotate."></canvas>
+  <div class="head"><h2>From commit to notice</h2><p>Select a stage to see what happens there. The moving packets are an illustration, not live scan activity.</p></div>
+  <canvas id="pipeline" tabindex="0" role="img" aria-label="Illustrative six-stage pipeline with moving packets and distinct animated station beacons. Arrow keys rotate."></canvas>
   <div id="step-buttons" class="row"></div><h3 id="step-title"></h3><p id="step-text" aria-live="polite"></p>
   <div class="refinery" aria-labelledby="refinery-title">
     <div class="refinery-heading">
@@ -45,7 +45,7 @@
   </div>
 </section>
 <section id="owners" class="panel"><div class="head"><h2>What a repository owner can do</h2><p>Sign in with GitHub to work on repositories you own.</p></div><div class="cards"><div><b>1. Open a repository</b><span>It must be yours and already seen by CodeSentry.</span></div><div><b>2. Review findings</b><span>Filter by text, severity (high, medium, low) and status.</span></div><div><b>3. Check a key</b><span>Optional, per finding, after you confirm authority and the provider call.</span></div><div><b>4. Get the result</b><span>Optionally email it to your verified GitHub address, without the value.</span></div></div><h3>Finding statuses</h3><div class="cards"><div><b>New</b><span>Not yet reviewed.</span></div><div><b>Likely true positive</b><span>Looks real. This is not proof that it works.</span></div><div><b>False positive</b><span>Not an actual secret.</span></div><div><b>Resolved</b><span>Marked as dealt with.</span></div><div><b>Reopened</b><span>Needs attention again.</span></div></div></section>
-<section id="lab" class="panel "><div class="head"><h2>Pattern lab</h2><p>See how pattern matching and placeholder review work. These are simplified example rules, not the production scanner. Nothing is sent anywhere. Do not paste real secrets.</p></div><div class="two"><textarea id="lab-in" spellcheck="false" aria-label="Sample code">password = "FAKE-hunter2"
+<section id="lab" class="panel "><div class="head"><h2>Pattern lab</h2><p>See how pattern matching and placeholder review work. These are simplified example rules, not the production scanner. The 3D status lanes are synthetic illustrations, not verdicts on your input. Nothing is sent anywhere. Do not paste real secrets.</p></div><canvas id="lab-scanner" tabindex="0" role="img" aria-label="Synthetic masked example moving through pattern, context, and local review gates, with illustrative PASS, FAIL, and UNSURE outcomes."></canvas><p id="lab-scanner-status" class="scene-note" role="status">Preparing the local example inspection…</p><div class="two"><textarea id="lab-in" spellcheck="false" aria-label="Sample code">password = "FAKE-hunter2"
 db = "postgres://app:S3cretPass@db/main"
 token = os.environ["TOKEN"]
 AWS_ID = "[REDACTED EXAMPLE]"</textarea><ul id="lab-out" aria-live="polite"></ul></div></section>

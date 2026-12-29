@@ -51,7 +51,8 @@ function view(id, dist, phi, build, onPick) {
   const aim = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(rc), transparent: true, depthTest: false })); aim.visible = false;
   scene.add(root, key, rim, aim, new T.HemisphereLight(0xffffff, 0x0c1012, 0.6));
   let theta = 0, p = phi, vel = 0, drag = null, moved = 0, seen = false, t = 0, intro = 0, anim, hot, size = '', zoom = 1, zt = 1, goal = null, burst = 0, over = 0;
-  const tip = $('tip'), v = { dirty: true }, look = V(0, 0, 0), want = V(0, 0, 0), mouse = new T.Vector2();
+  const tip = $('tip'), v = { dirty: true }, look = V(0, 0, 0), want = V(0, 0, 0), mouse = new T.Vector2(), touchPoints = new Map();
+  let pinchStart = 0, pinchZoom = 1, touchGestureMoved = false;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const aimAt = (e) => { const b = cv.getBoundingClientRect(); mouse.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2); ray.setFromCamera(mouse, cam); return ray.intersectObjects(root.children, true).find((h) => h.object.userData.tip && h.object.parent.visible)?.object; };
   const reset = () => { theta = vel = 0; p = phi; zt = 1; goal = null; v.dirty = true; };
@@ -70,24 +71,50 @@ function view(id, dist, phi, build, onPick) {
     cam.position.set(Math.sin(a) * Math.cos(cur.el) * d, Math.sin(cur.el) * d, Math.cos(a) * Math.cos(cur.el) * d).add(cur.look); cam.lookAt(cur.look);
     return k < 1 || settle-- > 0;
   };
-  cv.onpointerdown = (e) => { drag = [e.clientX, e.clientY]; moved = vel = 0; cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId); };
+  cv.onpointerdown = (e) => {
+    if (id === 'galaxy' && e.pointerType === 'touch') {
+      touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPoints.size === 1) { drag = [e.clientX, e.clientY]; moved = vel = 0; touchGestureMoved = false; }
+      else {
+        touchGestureMoved = true; moved = 15; drag = null;
+        if (touchPoints.size === 2) { const [a, b] = [...touchPoints.values()]; pinchStart = Math.hypot(a.x - b.x, a.y - b.y); pinchZoom = zt; }
+      }
+    } else { drag = [e.clientX, e.clientY]; moved = vel = 0; }
+    cv.focus({ preventScroll: true }); cv.setPointerCapture(e.pointerId);
+  };
   cv.onpointermove = (e) => {
+    if (id === 'galaxy' && e.pointerType === 'touch' && touchPoints.has(e.pointerId)) {
+      touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPoints.size > 1) {
+        const [a, b] = [...touchPoints.values()], distance = Math.hypot(a.x - b.x, a.y - b.y);
+        if (pinchStart > 0) zt = clamp(pinchZoom * distance / pinchStart, 0.45, 1.6);
+        touchGestureMoved = true; moved = 15; tip.hidden = true; v.dirty = true; return;
+      }
+    }
     if (drag) { const dx = e.clientX - drag[0], dy = e.clientY - drag[1]; vel = -dx * 0.005; theta += vel; p = clamp(p + dy * 0.004, -0.3, 1.4); moved += Math.abs(dx) + Math.abs(dy); drag = [e.clientX, e.clientY]; }
     hot = aimAt(e); over = 1; tip.hidden = !hot; cv.style.cursor = drag ? 'grabbing' : hot ? 'pointer' : 'grab';
     if (hot) { tip.textContent = hot.userData.tip; tip.style.left = `${Math.min(e.clientX + 16, innerWidth - 260)}px`; tip.style.top = `${e.clientY + 16}px`; }
     v.dirty = true;
   };
   cv.onpointerup = (e) => {
+    if (id === 'galaxy' && e.pointerType === 'touch' && touchPoints.has(e.pointerId)) {
+      const suppressTap = touchGestureMoved || touchPoints.size > 1 || moved > 14;
+      touchPoints.delete(e.pointerId); drag = null;
+      if (touchPoints.size) return;
+      pinchStart = 0;
+      if (suppressTap) { touchGestureMoved = false; v.dirty = true; return; }
+      touchGestureMoved = false;
+    }
     const o = aimAt(e); drag = null; if (moved > (e.pointerType === 'touch' && id === 'galaxy' ? 14 : 6)) return; burst = 1;
     if (!o) { goal = null; zt = 1; return; }
     if (!o.userData.noFocus) { goal = o; zt = 0.62; }
     if (onPick && o.userData.key !== undefined) onPick(o.userData.key);
   };
-  cv.onpointercancel = () => { drag = null; }; cv.onpointerleave = () => { tip.hidden = true; over = 0; hot = null; };
+  cv.onpointercancel = () => { drag = null; touchPoints.clear(); pinchStart = 0; touchGestureMoved = false; }; cv.onpointerleave = () => { tip.hidden = true; over = 0; hot = null; };
   cv.home = reset; cv.ondblclick = () => { if (id !== 'galaxy' || performance.now() - picked > 700) reset(); };
   cv.addEventListener('wheel', (e) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zt = clamp(zt * (1 + e.deltaY * 0.001), 0.45, 1.6); v.dirty = true; }, { passive: false });
   cv.onkeydown = (e) => { const d = { ArrowLeft: [0.15, 0], ArrowRight: [-0.15, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key]; if (e.key === 'Escape') reset(); if (d) { e.preventDefault(); theta += d[0]; p += d[1]; v.dirty = true; } };
-  cv.after(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Drag to spin. Click an object to focus it. Hold Ctrl and scroll to zoom. Double-click to reset.' }));
+  cv.after(Object.assign(document.createElement('p'), { className: 'hint', textContent: id === 'galaxy' ? 'Drag or pinch to explore. Tap a focused star again to zoom out. Use Zoom out or Escape to reset.' : 'Drag to spin. Click an object to focus it. Hold Ctrl and scroll to zoom. Double-click to reset.' }));
   addEventListener('resize', () => { v.dirty = true; });
   new IntersectionObserver(([e]) => { seen = e.isIntersecting; v.dirty = true; }).observe(cv);
   v.rebuild = () => { R.toneMapping = T.NeutralToneMapping; scene.background = new T.Color(LIGHT ? 0xffffff : 0x101214); scene.environmentIntensity = LIGHT ? 0.8 : 1; aim.material.color.set(VOLT); root.traverse((o) => { if (o !== root) { o.isReflector && o.dispose(); o.geometry?.dispose(); o.material?.map?.dispose(); o.material?.dispose(); } }); root.clear(); hot = goal = null; anim = build(root, cv); floor(root, id); v.dirty = true; };
@@ -113,7 +140,7 @@ const data = () => window.csData;
 
 const bolts = (R, n, p, y) => { for (let i = 0; i < n; i++) { const q = i / n * TAU; cyl(0.05, 0.07, metal(), p, Math.cos(q) * R, y, Math.sin(q) * R); } };
 const floor = (root, id) => {
-  if (id === 'galaxy') return;
+  if (id === 'galaxy' || id === 'lab-scanner') return;
   const [y, R, S] = { skyline: [-3.4, 0, 11], galaxy: [-5.5, 5.8, 9], rings: [-5.9, 5.6, 9], pipeline: [-2.5, 0, 11] }[id];
   const mirror = new Reflector(new T.CircleGeometry(S, 96), { textureWidth: 1024, textureHeight: 1024, multisample: 4 }); mirror.rotation.x = -FLAT; mirror.position.y = y; root.add(mirror);
   const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), f = g.createRadialGradient(256, 256, 0, 256, 256, 256), rgb = LIGHT ? '255,255,255' : '16,18,20';
@@ -386,7 +413,7 @@ view('galaxy', 20, 0.36, (root) => {
     if (shape) cloud.rotation.y *= 0.92; else if (!still) cloud.rotation.y -= 0.0011;
     out.hidden = !near;
     const gap = near ? nodes[chosen].n.getWorldPosition(tmp).distanceTo(m.ray.origin) : 0;
-    nodes.forEach((o, i) => { const on = i === chosen, dim = near ? !on : cat && o.c !== cat - 1; if (!still) o.ph += o.speed; o.n.position.lerp(V(...at(shape, i, total, o.ph)), ease); o.m.uniforms.o.value = dim ? 0.15 : 1; o.aura.material.opacity = dim ? 0.08 : on ? 1 : 0.6; o.aura.scale.setScalar(on ? 1.3 : 0.95); o.n.scale.setScalar(on ? (near ? 1.7 : 1.4) : m.hot === i ? 1.15 : 1); o.n.visible = !near || on || o.n.getWorldPosition(tmp).distanceTo(m.ray.origin) > gap + 0.5; o.halo.visible = on; o.halo.rotation.y = t * 2; o.label.visible = near ? on : on || cat === o.c + 1; const f = on && near ? 0.42 : 1; o.label.scale.set(3.4 * f, 0.85 * f, 1); o.label.position.y = on && near ? 0.52 : 0.66; o.path.visible = !near && !shape && !!cat && !dim; });
+    nodes.forEach((o, i) => { const on = i === chosen, dim = near ? !on : cat && o.c !== cat - 1; if (!still) o.ph += o.speed; o.n.position.lerp(V(...at(shape, i, total, o.ph)), ease); o.m.uniforms.o.value = dim ? 0.15 : 1; o.aura.material.opacity = dim ? 0.08 : on ? Math.min(1, 0.78 + m.burst * 0.22) : 0.6; o.aura.scale.setScalar(on ? 1.3 + m.burst * 0.24 : 0.95); o.n.scale.setScalar((on ? (near ? 1.7 : 1.4) : m.hot === i ? 1.15 : 1) * (on ? 1 + m.burst * 0.18 : 1)); o.n.visible = !near || on || o.n.getWorldPosition(tmp).distanceTo(m.ray.origin) > gap + 0.5; o.halo.visible = on; o.halo.rotation.y = t * 2; o.halo.scale.setScalar(1 + m.burst * 0.32); o.label.visible = near ? on : on || cat === o.c + 1; const f = on && near ? 0.42 : 1; o.label.scale.set(3.4 * f, 0.85 * f, 1); o.label.position.y = on && near ? 0.52 : 0.66; o.path.visible = !near && !shape && !!cat && !dim; });
     const lp = links.geometry.attributes.position;
     REL.forEach(([x, y], i) => { const a = nodes[x].n.position, b = x === chosen || y === chosen ? nodes[y].n.position : a; lp.setXYZ(i * 2, a.x, a.y, a.z); lp.setXYZ(i * 2 + 1, b.x, b.y, b.z); }); lp.needsUpdate = true;
     if (!still) { spin += 0.008; if (turn) { const q = nodes[chosen].n.position, d = Math.atan2(m.ray.origin.x, m.ray.origin.z) - Math.atan2(q.x, q.z) - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * 0.05; } else if (shape) g.rotation.y += 0.002; }
@@ -397,12 +424,68 @@ view('galaxy', 20, 0.36, (root) => {
     links.visible = !near; orbit.rotation.y = wrapA(m.az - g.rotation.y) * m.k; orbit.rotation.z = Math.sin(chosen * 1.618) * 0.12; ring.rotation.x = FLAT - 0.45 * (1 - m.k) + orbitTilt;
     if (named !== chosen) { named = chosen; sats.forEach(({ tag, body, decoration }, j) => { dressSatellite(chosen, j, decoration, body); tag.children.forEach((l) => { l.material.map.dispose(); l.material.dispose(); }); tag.clear(); const l = text(`${j + 1}  ${FEATS[chosen][2 + j].split('|')[0]}`, 34, '#f4f6fa'); l.scale.set(2, 0.5, 1); l.renderOrder = 3; l.material.depthTest = false; tag.add(l); }); }
     const tone = tones[Math.floor(chosen / 3)], tp = tether.geometry.attributes.position;
-    sats.forEach(({ s, hit, body }, j) => { const a = spin * (1 + j * 0.035) + j * TAU / 3 + chosen * 0.12, on = j === part, radius = [0.72, 0.9, 1.08][j] * (0.98 + (chosen % 4) * 0.025), incline = 0.28 + ((chosen + j) % 5) * 0.045; const free = Math.atan2(Math.cos(a), Math.sin(a) * 0.9), set = [-2.094, 2.094, 0][j] + (paused ? 0 : Math.sin(t * 0.4 + chosen * 0.31) * 0.07), q = free + wrapA(set - free) * m.k; s.position.set(Math.sin(q) * radius, Math.sin(a) * incline * (1 - m.k), Math.cos(q) * radius * (1 - 0.1 * (1 - m.k))); s.scale.setScalar(on ? 1.35 : 1); body.material.color.set(on ? tone : 0x9aa3ad); body.material.emissive.set(on ? tone : 0x000000); body.material.emissiveIntensity = 0.45; body.rotation.y = spin * 2; tp.setXYZ(j * 2 + 1, s.position.x, s.position.y, s.position.z); hit.userData.tip = FEATS[chosen][2 + j].split('|')[0]; }); tp.needsUpdate = true;
+    sats.forEach(({ s, hit, body }, j) => { const a = spin * (1 + j * 0.035) + j * TAU / 3 + chosen * 0.12, on = j === part, radius = [0.72, 0.9, 1.08][j] * (0.98 + (chosen % 4) * 0.025), incline = 0.28 + ((chosen + j) % 5) * 0.045; const free = Math.atan2(Math.cos(a), Math.sin(a) * 0.9), set = [-2.094, 2.094, 0][j] + (paused ? 0 : Math.sin(t * 0.4 + chosen * 0.31) * 0.07), q = free + wrapA(set - free) * m.k; s.position.set(Math.sin(q) * radius, Math.sin(a) * incline * (1 - m.k), Math.cos(q) * radius * (1 - 0.1 * (1 - m.k))); s.scale.setScalar(on ? 1.35 * (1 + m.burst * 0.16) : 1); body.material.color.set(on ? tone : 0x9aa3ad); body.material.emissive.set(on ? tone : 0x000000); body.material.emissiveIntensity = on ? 0.7 : 0.18; body.rotation.y = spin * 2; tp.setXYZ(j * 2 + 1, s.position.x, s.position.y, s.position.z); hit.userData.tip = FEATS[chosen][2 + j].split('|')[0]; }); tp.needsUpdate = true;
     return near ? nodes[chosen].n : null;
   };
-}, (k) => { if (typeof k === 'string') show(chosen, +k[1]); else { picked = performance.now(); show(k); turn = near = true; } dirty(); });
+}, (k) => { if (typeof k === 'string') show(chosen, +k[1]); else if (near && k === chosen) { overview(); dirty(); return; } else { picked = performance.now(); show(k); turn = near = true; } dirty(); });
 $('galaxy')?.addEventListener('dblclick', () => { if (performance.now() - picked > 700) overview(); });
 $('galaxy')?.addEventListener('keydown', (e) => { if (e.key === 'Escape') overview(); });
+
+/* Pattern lab: synthetic evidence through local-review gates */
+view('lab-scanner', 15, 0.34, (root) => {
+  const ink = new T.MeshBasicMaterial({ color: LIGHT ? 0x101522 : 0x080b0c });
+  const rim = new T.MeshBasicMaterial({ color: LIGHT ? 0x596889 : 0x374047, metalness: 0.82, roughness: 0.22 });
+  const codeCanvas = document.createElement('canvas'); codeCanvas.width = 1024; codeCanvas.height = 512;
+  const ctx = codeCanvas.getContext('2d'); ctx.fillStyle = '#0b1014'; ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillStyle = '#d4ff00'; ctx.font = '600 28px Manrope, sans-serif'; ctx.fillText('SYNTHETIC SAMPLE · MASKED', 54, 76);
+  ctx.fillStyle = '#91a0ad'; ctx.font = '26px ui-monospace, Consolas, monospace';
+  ['const config = {', '  token: "example••••••",', '  source: process.env.KEY', '};'].forEach((row, i) => ctx.fillText(row, 64, 158 + i * 70));
+  const codeTexture = new T.CanvasTexture(codeCanvas); codeTexture.colorSpace = T.SRGBColorSpace;
+  const board = new T.Group(); board.position.set(-4.25, 0.7, 0); root.add(board);
+  box(3.4, 2.1, 0.16, rim, board, 0, 0, 0);
+  mesh(new T.PlaneGeometry(3.22, 1.92), new T.MeshBasicMaterial({ map: codeTexture, toneMapped: false }), board, 0, 0, 0.1);
+  const lens = new T.Group(); lens.position.set(-3.65, 0.58, 0.42); root.add(lens);
+  const lensRing = mesh(new T.TorusGeometry(0.5, 0.035, 12, 64), lit(CYAN), lens); lensRing.rotation.y = FLAT;
+  mesh(new T.CircleGeometry(0.46, 48), new T.MeshBasicMaterial({ color: 0x56d8e8, transparent: true, opacity: 0.1, side: T.DoubleSide, depthWrite: false }), lens, 0, 0, 0.01);
+  const stageNames = ['PATTERN', 'CONTEXT', 'LOCAL RULES', 'OUTCOME'];
+  const stageColors = [CYAN, VOLT, 0x9fe0bd, 0xb8aceb];
+  const xs = [-2.35, -0.8, 0.75, 2.3];
+  const pipePoints = [V(-2.55, 0, 0), V(-1.8, 0, 0), V(-0.8, 0, 0), V(0.75, 0, 0), V(2.3, 0, 0)];
+  const path = new T.CatmullRomCurve3(pipePoints);
+  mesh(new T.TubeGeometry(path, 120, 0.075, 12, false), new T.MeshBasicMaterial({ color: 0x26343b, transparent: true, opacity: 0.8 }), root);
+  mesh(new T.TubeGeometry(path, 120, 0.018, 8, false), lit(CYAN), root);
+  const gates = xs.map((x, i) => {
+    const frame = new T.Group(); frame.position.set(x, 0, 0); root.add(frame);
+    const arch = mesh(new T.TorusGeometry(0.38, 0.025, 8, 48), lit(stageColors[i]), frame); arch.rotation.y = FLAT;
+    const core = mesh(new T.SphereGeometry(0.11, 16, 12), lit(stageColors[i]), frame);
+    const label = text(stageNames[i], 30, LIGHT ? '#22283a' : '#e8eee8'); label.scale.set(2.2, 0.42, 1); label.position.y = 0.72; frame.add(label);
+    return { arch, core, label };
+  });
+  const routes = [-1.1, 0, 1.1].map((y) => new T.CatmullRomCurve3([V(2.3, 0, 0), V(3.15, y * 0.35, 0), V(3.9, y, 0)]));
+  const outcomes = [
+    ['PASS', 'Credential-like, not proof it works', VOLT],
+    ['FAIL', 'Recognized placeholder', 0xff6a6a],
+    ['UNSURE', 'Ambiguous evidence', 0xeab676],
+  ].map(([label, caption, color], i) => {
+    const route = routes[i]; mesh(new T.TubeGeometry(route, 48, 0.018, 8, false), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.62 }), root);
+    const terminal = new T.Group(); terminal.position.set(3.95, [-1.1, 0, 1.1][i], 0); root.add(terminal);
+    const halo = mesh(new T.TorusGeometry(0.2, 0.012, 8, 48), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.7 }), terminal); halo.rotation.y = FLAT;
+    mesh(new T.SphereGeometry(0.12, 20, 16), lit(color), terminal);
+    const title = text(label, 35, `#${color.toString(16).padStart(6, '0')}`); title.scale.set(1.45, 0.4, 1); title.position.set(0.94, 0.15, 0); terminal.add(title);
+    const detail = text(caption, 22, LIGHT ? '#394057' : '#aab5bd'); detail.scale.set(2.15, 0.34, 1); detail.position.set(1.12, -0.23, 0); terminal.add(detail);
+    return { route, halo, color };
+  });
+  const packetGeo = new T.OctahedronGeometry(0.085), packets = [0, 1, 2].map((i) => mesh(packetGeo, lit(CYAN), root));
+  const badge = text('ILLUSTRATIVE OUTCOMES · NOT A LIVE VERDICT', 27, LIGHT ? '#22283a' : '#dfe8d0'); badge.scale.set(5.6, 0.52, 1); badge.position.set(0.3, -1.82, 0); root.add(badge);
+  return (t, paused) => {
+    lens.rotation.z = paused ? 0 : Math.sin(t * 0.34) * 0.06; lensRing.material.opacity = 0.75 + Math.sin(t * 1.1) * 0.15;
+    gates.forEach(({ arch, core }, i) => { arch.rotation.z = paused ? 0 : t * (i % 2 ? -0.18 : 0.18); core.scale.setScalar(1 + (paused ? 0 : Math.sin(t * 1.3 + i) * 0.12)); });
+    packets.forEach((packet, i) => { packet.position.copy(path.getPoint((t * 0.11 + i / packets.length) % 1)); packet.rotation.set(t * (i + 1), t * 0.8, t * 0.45); });
+    outcomes.forEach(({ halo }, i) => { halo.scale.setScalar(1 + (paused ? 0 : Math.sin(t * 1.5 + i * 1.4) * 0.12)); });
+    badge.material.opacity = 0.72 + (paused ? 0 : Math.sin(t * 0.55) * 0.1);
+    return null;
+  };
+});
 
 /* Milestones: segmented gyroscope */
 const KEYS = [['total_scans', 'Scan runs'], ['total_findings', 'Candidate findings'], ['recent_scans', 'Scans, last 24h'], ['recent_findings', 'Candidates, last 24h']];
@@ -411,29 +494,64 @@ chips('rings', ['All', ...KEYS.map((k) => k[1])], (i) => { focus = i; });
 chips('rings', ['Gyroscope', 'Level'], (i) => { level = !!i; });
 view('rings', 19, 0.75, (root) => {
   const legend = [];
+  const latest = data()?.stats?.latest_scan || null;
   const items = KEYS.map(([k, name], i) => {
     const v = data() ? num(data().stats[k]) : 0, goal = [50, 100, 500, 1000, 5000, 10000, 50000, 100000, 1e6].find((x) => x > v) || v * 2, R = 5.3 - i * 1.1;
     const pivot = new T.Group(), disc = new T.Group(); pivot.add(disc); root.add(pivot);
     const on = lit(HUES[i]), off = std(OFF), rail = metal(); [on, off, rail].forEach((m) => { m.transparent = true; });
     hoop(R - 0.27, 0.035, rail, disc); hoop(R + 0.27, 0.035, rail, disc);
-    for (let j = 0; j < 72; j++) { const q = j / 72 * TAU, s = box(R * TAU / 72 * 0.68, 0.2, 0.36, j < Math.round(v / goal * 72) ? on : off, disc, Math.cos(q) * R, 0, Math.sin(q) * R); s.rotation.y = -q - FLAT; }
+    const target = Math.max(0, Math.min(1, v / goal)), fill = { value: 0, target, last: -1 }, segments = [];
+    for (let j = 0; j < 72; j++) { const q = j / 72 * TAU, s = box(R * TAU / 72 * 0.68, 0.2, 0.36, off, disc, Math.cos(q) * R, 0, Math.sin(q) * R); s.rotation.y = -q - FLAT; segments.push(s); }
     [-1, 1].forEach((s) => { cyl(0.1, 0.5, rail, disc, s * (R + 0.45), 0, 0, 24).rotation.z = FLAT; });
     hoop(R, 0.28, new T.MeshBasicMaterial({ visible: false }), disc).userData = { tip: `${name}: ${say(v)} of ${goal.toLocaleString()}. Click to isolate.`, key: i + 1, noFocus: true };
     const big = text(v ? `about ${Math.round(v / goal * 100)}%` : say(v), 72, `#${HUES[i].toString(16).padStart(6, '0')}`); big.scale.set(6, 1.5, 1); big.visible = false; root.add(big);
     legend.push(`<li><i style="background:#${HUES[i].toString(16).padStart(6, '0')}"></i>${name}<b>${say(v)} / ${goal.toLocaleString()}${v ? ` (about ${Math.round(v / goal * 100)}%)` : ''}</b></li>`);
-    return [pivot, disc, [on, off, rail], big];
+    return { pivot, disc, mats: [on, off, rail], big, fill, segments };
   });
+  const coverageKinds = [['completed', 'Completed', VOLT], ['incomplete', 'Incomplete', 0xeab676], ['deferred', 'Deferred', CYAN], ['failed', 'Failed', 0xff6a6a]];
+  const pageCounts = coverageKinds.map(([key, label, color]) => ({ key, label, color, value: Number(latest?.pages?.[key]) || 0 }));
+  const pageTotal = pageCounts.reduce((sum, item) => sum + item.value, 0);
+  const state = String(latest?.status || '').toUpperCase();
+  const finishedAt = Date.parse(latest?.finished_at || '');
+  const stateColor = state.includes('PARTIAL') ? 0xeab676 : /FAIL|ERROR/.test(state) ? 0xff6a6a : latest ? VOLT : DIM;
+  const statusHalo = mesh(new T.TorusGeometry(1.08, 0.014, 8, 96), new T.MeshBasicMaterial({ color: stateColor, transparent: true, opacity: latest ? 0.68 : 0.12, depthWrite: false }), root); statusHalo.rotation.x = FLAT;
+  const coverageBands = pageCounts.map(({ value, color }, i) => {
+    const radius = 1.3 + i * 0.17, track = mesh(new T.TorusGeometry(radius, 0.006, 6, 96), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.12, depthWrite: false }), root);
+    track.rotation.x = FLAT;
+    const fraction = pageTotal ? value / pageTotal : 0;
+    const arc = fraction ? mesh(new T.TorusGeometry(radius, 0.018, 8, 96, Math.max(0.045, fraction * TAU)), new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.78, depthWrite: false }), root) : null;
+    if (arc) arc.rotation.x = FLAT;
+    return { track, arc };
+  });
+  const ageRing = mesh(new T.TorusGeometry(2.08, 0.004, 6, 120), new T.MeshBasicMaterial({ color: DIM, transparent: true, opacity: 0.24, depthWrite: false }), root); ageRing.rotation.x = FLAT; ageRing.visible = Number.isFinite(finishedAt);
+  const ageMarkerMaterial = lit(VOLT), ageMarker = mesh(new T.SphereGeometry(0.075, 18, 14), ageMarkerMaterial, root); ageMarker.visible = Number.isFinite(finishedAt);
+  if (ageMarker.visible) ageMarker.userData.tip = `Latest scan finished ${new Date(finishedAt).toLocaleString()}. Marker color changes with age.`;
+  const ageMarkerHalo = mesh(new T.TorusGeometry(0.13, 0.006, 6, 36), new T.MeshBasicMaterial({ color: VOLT, transparent: true, opacity: 0.72, depthWrite: false }), root); ageMarkerHalo.visible = ageMarker.visible;
+  const coverageNote = $('coverage-note');
+  if (coverageNote) coverageNote.textContent = latest
+    ? `Latest run: ${latest.status}${Number.isFinite(finishedAt) ? ` · finished ${new Date(finishedAt).toLocaleString()}` : ''}. Page rings are rounded down to tens; “<10 / none” means a group was hidden or empty. Outer marker: volt under 6 hours, cyan under 24, amber older.`
+    : 'No finished scan summary is available for the coverage halo yet.';
+  for (const item of pageCounts) legend.push(`<li><i style="background:#${item.color.toString(16).padStart(6, '0')}"></i>${item.label} pages<b>${item.value ? item.value.toLocaleString() : '&lt;10 / none'}</b></li>`);
   $('ring-legend').innerHTML = legend.join('');
   const gem = mesh(new T.OctahedronGeometry(0.62), lit(VOLT), root), cage = new T.LineSegments(new T.EdgesGeometry(new T.IcosahedronGeometry(1)), line(CYAN, 0.8)); root.add(cage); ticks(5.8, 120, root, 0);
-  return (t) => {
+  return (t, paused, m) => {
     gem.rotation.y = t; cage.rotation.set(t * 0.4, -t * 0.6, 0);
     gem.visible = cage.visible = !focus;
-    items.forEach(([pivot, disc, mats, big], i) => { big.visible = focus === i + 1;
+    items.forEach(({ pivot, disc, mats, big, fill, segments }, i) => { const hover = m.hot === i + 1; big.visible = focus === i + 1 || hover;
+      fill.value = paused ? fill.target : fill.value + (fill.target - fill.value) * 0.055;
+      const active = Math.round(fill.value * segments.length);
+      if (active !== fill.last) { segments.forEach((segment, j) => { segment.material = j < active ? mats[0] : mats[1]; }); fill.last = active; }
       const k = level ? 0 : 0.6;
       pivot.rotation.x += (Math.sin(t * 0.45 + i) * k - pivot.rotation.x) * 0.06; pivot.rotation.z += (Math.cos(t * 0.35 + i * 2) * k - pivot.rotation.z) * 0.06;
       disc.rotation.y = t * (0.2 + i * 0.1) * (i % 2 ? -1 : 1);
-      mats.forEach((m) => { m.opacity = !focus || focus === i + 1 ? 1 : 0.12; });
+      mats.forEach((material) => { material.opacity = focus ? focus === i + 1 ? 1 : 0.12 : m.hot ? hover ? 1 : 0.12 : 1; });
     });
+    coverageBands.forEach(({ track, arc }, i) => { track.rotation.z = paused ? 0 : (i % 2 ? -1 : 1) * t * 0.025; if (arc) arc.rotation.z = track.rotation.z; });
+    statusHalo.material.opacity = latest ? 0.52 + (paused ? 0 : Math.sin(t * 1.2) * 0.12) : 0.12;
+    if (ageMarker.visible) {
+      const ageHours = Math.max(0, (Date.now() - finishedAt) / 3600000), angle = -FLAT + (ageHours % 24) / 24 * TAU, markerColor = ageHours < 6 ? VOLT : ageHours < 24 ? CYAN : 0xeab676;
+      ageMarker.position.set(Math.cos(angle) * 2.08, 0, Math.sin(angle) * 2.08); ageMarker.scale.setScalar(paused ? 1 : 1 + Math.sin(t * 2.2) * 0.12); ageMarkerMaterial.color.set(markerColor); ageMarkerMaterial.emissive.set(markerColor); ageMarkerHalo.position.copy(ageMarker.position); ageMarkerHalo.material.color.set(markerColor);
+    }
   };
 }, (k) => $('rings').parentElement.querySelectorAll('.chips button')[k].click());
 
@@ -462,19 +580,27 @@ view('pipeline', 22, 0.3, (root) => {
     cyl(0.95, 0.22, metal(), g, 0, -1.3, 0, 6); cyl(1.14, 0.08, metal(), g, 0, -1.47, 0, 6); bolts(0.99, 12, g, -1.41); ticks(1.18, 50, g, -1.42); const collar = hoop(1.05, 0.03, lit(VOLT), g, -1.3);
     mesh(new T.SphereGeometry(1.1), new T.MeshBasicMaterial({ visible: false }), g, 0, 0.3).userData = { tip: `${name}: click for details`, key: i };
     const label = text(name, 52); label.position.y = 2; g.add(label);
-    return [model, collar];
+    const beacon = new T.Group(), accent = lit([CYAN, VOLT, 0x9fe0bd, 0xb8aceb, 0xeab676, 0x79cfe0][i]); beacon.position.set(0, 2.62, 0); g.add(beacon);
+    if (i === 0) { hoop(0.22, 0.018, accent, beacon); const sweep = box(0.35, 0.018, 0.018, accent, beacon); sweep.position.x = 0.13; }
+    else if (i === 1) [-1, 0, 1].forEach((side) => { const packet = mesh(new T.OctahedronGeometry(0.075), accent, beacon, side * 0.18, Math.abs(side) * 0.08); packet.rotation.z = side * 0.3; });
+    else if (i === 2) { const cage = new T.LineSegments(new T.EdgesGeometry(new T.IcosahedronGeometry(0.24, 1)), line(0x9fe0bd, 0.9)); beacon.add(cage); mesh(new T.SphereGeometry(0.065, 16, 12), accent, beacon); }
+    else if (i === 3) { hoop(0.18, 0.014, accent, beacon).rotation.x = FLAT; hoop(0.27, 0.01, accent, beacon).rotation.y = FLAT; }
+    else if (i === 4) { ext(shield(0.27), 0.06, accent, beacon); mesh(new T.SphereGeometry(0.055, 16, 12), accent, beacon, 0, 0.02, 0.08); }
+    else [0.12, 0.22, 0.32].forEach((radius) => { const ping = hoop(radius, 0.009, accent, beacon); ping.rotation.x = FLAT; });
+    return { model, collar, beacon };
   });
   const packet = new T.OctahedronGeometry(0.13), skin = lit(VOLT), packets = [...Array(10)].map(() => mesh(packet, skin, root));
-  return (t) => {
-    packets.forEach((m, i) => { m.position.copy(curve.getPoint((t * 0.07 + i / 10) % 1)); m.position.y -= 1.3; m.rotation.y = t * 2; });
-    stations.forEach(([model, collar], i) => { const on = i === selected; collar.visible = on; model.scale.setScalar(on ? 1.3 : 0.95); model.rotation.y = on ? t * 0.9 : Math.sin(t * 0.5 + i) * 0.35; model.position.y = 0.3 + Math.sin(t * 1.2 + i) * 0.08; const s = model.userData.scan; if (s) s.position.y = Math.sin(t * 2) * 0.5; });
-    return tour ? stations[selected][0] : null;
+  return (t, paused) => {
+    const phase = paused ? 0 : t;
+    packets.forEach((m, i) => { m.position.copy(curve.getPoint(((paused ? 0 : t * 0.07) + i / 10) % 1)); m.position.y -= 1.3; m.rotation.y = phase * 2; });
+    stations.forEach(({ model, collar, beacon }, i) => { const on = i === selected; collar.visible = on; model.scale.setScalar(on ? 1.3 : 0.95); model.rotation.y = on ? phase * 0.9 : Math.sin(phase * 0.5 + i) * 0.35; model.position.y = 0.3 + Math.sin(phase * 1.2 + i) * 0.08; beacon.rotation.y = phase * (on ? 0.42 : 0.16) * (i % 2 ? -1 : 1); beacon.scale.setScalar(on ? 1.16 + (paused ? 0 : Math.sin(phase * 1.8) * 0.08) : 0.86); const s = model.userData.scan; if (s) s.position.y = Math.sin(phase * 2) * 0.5; });
+    return tour ? stations[selected].model : null;
   };
 }, (i) => window.csPick(i));
 
 document.addEventListener('cs-theme', () => { theme(); views.forEach((v) => v.rebuild()); });
 let shown = '';
-document.addEventListener('cs-data', () => { const k = JSON.stringify([window.csData.trend, KEYS.map(([n]) => window.csData.stats[n])]); if (k !== shown) { shown = k; views.forEach((v) => v.rebuild()); } });
+document.addEventListener('cs-data', () => { const k = JSON.stringify([window.csData.trend, KEYS.map(([n]) => window.csData.stats[n]), window.csData.stats.latest_scan]); if (k !== shown) { shown = k; views.forEach((v) => v.rebuild()); } });
 document.addEventListener('cs-step', (e) => { selected = e.detail; views.forEach((v) => { v.dirty = true; }); });
 (function loop() { views.forEach((v) => v.tick()); requestAnimationFrame(loop); })();
 })();
