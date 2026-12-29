@@ -63,7 +63,7 @@ function view(id, dist, phi, build, onPick) {
     if (node) node.getWorldPosition(to); else to.set(0, 0, 0);
     if (node !== last) { from.look.copy(cur.look); from.az = cur.az; from.el = cur.el; from.d = cur.d; t0 = performance.now(); last = node; vel = 0; settle = 2;
       if (node) { const away = Math.hypot(to.x, to.z) > 1 ? Math.atan2(to.x, to.z) : cur.az; theta = away + Math.max(-1, Math.min(1, turnTo(cur.az - away))); p = Math.PI / 4; zt = 1; } }
-    const tan = Math.tan(cam.fov * Math.PI / 360), fit = node ? Math.max(2.2 / (tan * cam.aspect), 1.75 / tan) : dist * Math.max(1, 1.5 / cam.aspect);
+    const tan = Math.tan(cam.fov * Math.PI / 360), fit = node ? Math.max(2.2 / (tan * cam.aspect), 1.75 / tan) * (node.userData.ownerPortal ? 0.84 : 1) : dist * Math.max(1, 1.5 / cam.aspect);
     const k = still ? 1 : Math.min(1, (performance.now() - t0) / 1250), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
     cur.look.copy(from.look).lerp(to, e); cur.az = from.az + turnTo(theta + (node ? 0 : sway) - from.az) * e; cur.el = from.el + (p - from.el) * e;
     cur.d = from.d + (fit * zt - from.d) * e + (still ? 0 : Math.sin(Math.PI * e) * Math.min(4, from.look.distanceTo(to) * 0.35)); cur.k = node ? e : 1 - e;
@@ -366,7 +366,7 @@ view('galaxy', 20, 0.36, (root) => {
   [[0, 0.5], [0.35, 0.12], [1, 0]].forEach(([x, o]) => fall.addColorStop(x, `rgba(255,255,255,${o})`)); fx.fillStyle = fall; fx.fillRect(0, 0, 128, 128); const glow = new T.CanvasTexture(fc);
   const g = new T.Group(), hidden = new T.MeshBasicMaterial({ visible: false }); root.add(g);
   const nodes = FEATS.map(([title], i) => {
-    const c = Math.floor(i / 3), n = new T.Group(), m = new T.ShaderMaterial({ uniforms: { k: { value: new T.Color(tones[c]) }, t: time, o: { value: 1 }, s: { value: i * 7.31 } }, vertexShader: STARV, fragmentShader: STARF, transparent: true }), aura = new T.Sprite(new T.SpriteMaterial({ map: glow, color: tones[c], transparent: true, depthWrite: false, blending: T.AdditiveBlending })); n.add(aura); g.add(n); n.position.set(...at(shape, i, total));
+    const c = Math.floor(i / 3), n = new T.Group(), m = new T.ShaderMaterial({ uniforms: { k: { value: new T.Color(tones[c]) }, t: time, o: { value: 1 }, s: { value: i * 7.31 } }, vertexShader: STARV, fragmentShader: STARF, transparent: true }), aura = new T.Sprite(new T.SpriteMaterial({ map: glow, color: tones[c], transparent: true, depthWrite: false, blending: T.AdditiveBlending })); n.userData.ownerPortal = c === 5; n.add(aura); g.add(n); n.position.set(...at(shape, i, total));
     mesh(new T.SphereGeometry(0.23, 48, 48), m, n); const halo = mesh(new T.TorusGeometry(0.36, 0.008, 8, 80), new T.MeshBasicMaterial({ color: tones[c] }), n);
     mesh(new T.SphereGeometry(0.5), hidden, n).userData = { tip: title, key: i, noFocus: true };
     const label = text(title, 40, '#f4f6fa'); label.scale.set(3.4, 0.85, 1); label.position.y = 0.66; label.renderOrder = 2; n.add(label);
@@ -413,14 +413,15 @@ view('galaxy', 20, 0.36, (root) => {
     if (shape) cloud.rotation.y *= 0.92; else if (!still) cloud.rotation.y -= 0.0011;
     out.hidden = !near;
     const gap = near ? nodes[chosen].n.getWorldPosition(tmp).distanceTo(m.ray.origin) : 0;
-    nodes.forEach((o, i) => { const on = i === chosen, dim = near ? !on : cat && o.c !== cat - 1; if (!still) o.ph += o.speed; o.n.position.lerp(V(...at(shape, i, total, o.ph)), ease); o.m.uniforms.o.value = dim ? 0.15 : 1; o.aura.material.opacity = dim ? 0.08 : on ? Math.min(1, 0.78 + m.burst * 0.22) : 0.6; o.aura.scale.setScalar(on ? 1.3 + m.burst * 0.24 : 0.95); o.n.scale.setScalar((on ? (near ? 1.7 : 1.4) : m.hot === i ? 1.15 : 1) * (on ? 1 + m.burst * 0.18 : 1)); o.n.visible = !near || on || o.n.getWorldPosition(tmp).distanceTo(m.ray.origin) > gap + 0.5; o.halo.visible = on; o.halo.rotation.y = t * 2; o.halo.scale.setScalar(1 + m.burst * 0.32); o.label.visible = near ? on : on || cat === o.c + 1; const f = on && near ? 0.42 : 1; o.label.scale.set(3.4 * f, 0.85 * f, 1); o.label.position.y = on && near ? 0.52 : 0.66; o.path.visible = !near && !shape && !!cat && !dim; });
+    nodes.forEach((o, i) => { const on = i === chosen, dim = near ? !on : cat && o.c !== cat - 1; if (!still) o.ph += o.speed; o.n.position.lerp(V(...at(shape, i, total, o.ph)), ease); o.m.uniforms.o.value = dim ? 0.15 : 1; o.aura.material.opacity = dim ? 0.08 : on ? Math.min(1, 0.78 + m.burst * 0.22) : 0.6; o.aura.scale.setScalar(on ? 1.3 + m.burst * 0.24 : 0.95); o.n.scale.setScalar((on ? (near ? 1.7 : 1.4) : m.hot === i ? 1.15 : 1) * (on ? 1 + m.burst * 0.18 : 1) * (o.n.userData.ownerPortal ? 1.18 : 1)); o.n.visible = !near || on || o.n.getWorldPosition(tmp).distanceTo(m.ray.origin) > gap + 0.5; o.halo.visible = on; o.halo.rotation.y = t * 2; o.halo.scale.setScalar(1 + m.burst * 0.32); o.label.visible = near ? on : on || cat === o.c + 1; const f = on && near ? 0.42 : 1; o.label.scale.set(3.4 * f, 0.85 * f, 1); o.label.position.y = on && near ? 0.52 : 0.66; o.path.visible = !near && !shape && !!cat && !dim; });
     const lp = links.geometry.attributes.position;
     REL.forEach(([x, y], i) => { const a = nodes[x].n.position, b = x === chosen || y === chosen ? nodes[y].n.position : a; lp.setXYZ(i * 2, a.x, a.y, a.z); lp.setXYZ(i * 2 + 1, b.x, b.y, b.z); }); lp.needsUpdate = true;
     if (!still) { spin += 0.008; if (turn) { const q = nodes[chosen].n.position, d = Math.atan2(m.ray.origin.x, m.ray.origin.z) - Math.atan2(q.x, q.z) - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * 0.05; } else if (shape) g.rotation.y += 0.002; }
     orbit.visible = chosen >= 0; if (chosen < 0) { sats.forEach(({ hit }) => { hit.userData.tip = ''; }); return null; }
     orbit.position.copy(nodes[chosen].n.position);
     const eccentricity = ((chosen % 6) - 2.5) * 0.028, orbitTilt = ((chosen % 7) - 3) * 0.035;
-    orbit.scale.set(1.35 * (1 + eccentricity), 1.35, 1.35 * (1 - eccentricity));
+    const ownerPortalScale = nodes[chosen].n.userData.ownerPortal ? 1.2 : 1;
+    orbit.scale.set(1.35 * ownerPortalScale * (1 + eccentricity), 1.35 * ownerPortalScale, 1.35 * ownerPortalScale * (1 - eccentricity));
     links.visible = !near; orbit.rotation.y = wrapA(m.az - g.rotation.y) * m.k; orbit.rotation.z = Math.sin(chosen * 1.618) * 0.12; ring.rotation.x = FLAT - 0.45 * (1 - m.k) + orbitTilt;
     if (named !== chosen) { named = chosen; sats.forEach(({ tag, body, decoration }, j) => { dressSatellite(chosen, j, decoration, body); tag.children.forEach((l) => { l.material.map.dispose(); l.material.dispose(); }); tag.clear(); const l = text(`${j + 1}  ${FEATS[chosen][2 + j].split('|')[0]}`, 34, '#f4f6fa'); l.scale.set(2, 0.5, 1); l.renderOrder = 3; l.material.depthTest = false; tag.add(l); }); }
     const tone = tones[Math.floor(chosen / 3)], tp = tether.geometry.attributes.position;
