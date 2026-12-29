@@ -35,12 +35,13 @@ const text = (s, size = 46, color = INK) => {
 const chips = (id, names, fn) => { const row = document.createElement('div'); row.className = 'row chips'; names.forEach((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', !i); b.onclick = () => { [...row.children].forEach((x) => x.setAttribute('aria-pressed', x === b)); fn(i); views.forEach((v) => { v.dirty = true; }); }; row.append(b); }); $(id).before(row); };
 
 const views = [];
+const LAB_DEFAULT_ZOOM = 0.45;
 function view(id, dist, phi, build, onPick) {
   const cv = $(id); let R;
   try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch { cv.replaceWith(Object.assign(document.createElement('p'), { textContent: '3D is not supported in this browser.' })); return; }
   R.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2)); R.toneMapping = T.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; if (id === 'galaxy') R.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const calm = id === 'galaxy' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const defaultZoom = id === 'lab-scanner' ? 0.45 : 1;
+  const defaultZoom = id === 'lab-scanner' ? LAB_DEFAULT_ZOOM : 1;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 0.1, 200), root = new T.Group(), ray = new T.Raycaster(), studio = new T.Scene();
   studio.background = new T.Color(0x14161a); [[12, 3, 0, 10, 3, 3], [2, 12, -10, 2, 3, 5], [2, 10, 10, 2, -2, 3], [10, 0.7, 0, -3, 10, 2], [0.6, 12, 5, 4, 9, 4]].forEach(([w, h, x, y, z, k]) => mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide }), studio, x, y, z).lookAt(0, 0, 0));
   scene.environment = new T.PMREMGenerator(R).fromScene(studio, 0.02).texture;
@@ -479,7 +480,7 @@ view('lab-scanner', 15, 0.34, (root, cv) => {
   });
   const packetGeo = new T.OctahedronGeometry(0.085), packets = [0, 1, 2].map((i) => mesh(packetGeo, lit(CYAN), root));
   const badge = text('ILLUSTRATIVE OUTCOMES · NOT A LIVE VERDICT', 27, LIGHT ? '#22283a' : '#dfe8d0'); badge.scale.set(5.6, 0.52, 1); badge.position.set(0.3, -1.82, 0); root.add(badge);
-  const halfView = 15 * defaultZoom * Math.tan(34 * Math.PI / 360);
+  const halfView = 15 * LAB_DEFAULT_ZOOM * Math.tan(34 * Math.PI / 360);
   let layoutScale = 0;
   const fitScene = () => {
     const aspect = Math.max(1, cv.clientWidth / Math.max(1, cv.clientHeight));
