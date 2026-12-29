@@ -172,8 +172,8 @@ Ownership proof~Owners only see their own repositories.~Sign-in|GitHub sign-in i
 Provider check~An optional, per-finding test by the owner.~Two consents|Confirm authority, then consent to the provider request.~Read-only|The value is re-fetched, verified and sent to a fixed endpoint, never saved.~Providers|13 of 21 listed providers have approved checks today.
 Activity and email~A safe record of what happened.~Timeline|Sign-ins, authorizations, checks, consent changes and email requests.~Excluded|No credential material, IP addresses or browser strings.~Result email|Optional, to your verified address, without the credential.
 Python worker~Run one scan with python main.py scan.~Hosted path|GitHub Actions runs the configured bounded scan and post-scan stages.~Workers|16 concurrent tasks by default; account count is separate.~Exit code 3|A persisted scan finished but a later stage failed.
-Scheduling~The hosted workflow can continue after each cycle.~Cadence|Waits 30 minutes after the scan cycle, then queues the next run.~Lock|A workflow concurrency group prevents overlapping scan chains.~Local loop|python main.py schedule is also available for a persistent local or worker process.
-Deployment~The web app and long scanner run in separate services.~Vercel|Serves the FastAPI dashboard and API using Neon for shared scan data.~GitHub Actions|Runs the long scan and writes directly to Neon in the current workflow.~Operational setup|Production secrets and staging checks are required for each deployment.`.split('\n').map((l) => l.split('~'));
+Scheduling~The hosted workflow can continue after each cycle.~Cadence|Waits 30 minutes after scan and post-scan work finish, then queues the next run.~Lock|A workflow concurrency group prevents overlapping scan chains.~Local loop|python main.py schedule is also available for a persistent local or worker process.
+Deployment~The dashboard and long scanner run in separate services.~Vercel|Serves the FastAPI public dashboard and owner portal using Neon for shared scan data.~GitHub Actions|Runs the long scan and writes directly to Neon in the current workflow.~Operations|Platform secrets stay outside the repository; monitor both services and rerun smoke checks after configuration changes.`.split('\n').map((l) => l.split('~'));
 const MORE = `I~Every public exposure review starts here.~Search indexing and page limits leave commits unseen.
 I~A second way in that does not replace commit search.~The README gives little detail on this mode's bounds.
 I~Keeps a scan within GitHub's rules.~More tokens do not guarantee throughput; search and secondary limits still apply.
@@ -194,7 +194,7 @@ I~An authorized owner can check one finding.~Requires identity, credential-autho
 I~Owners can review account activity and request safe result emails.~Audit entries omit credential material.
 I~One command runs a scan; a local scheduler can repeat it.~SQLite is the local default; the hosted Actions job writes to Neon.
 I~The hosted workflow can chain scans after completion.~A persisted run ID is required; the next run waits 30 minutes and concurrency prevents overlap.
-I~The dashboard/API and scan worker are deployed separately.~Vercel serves the web app; GitHub Actions scans and writes to Neon. Configure and monitor each service.`.split('\n').map((l) => l.split('~'));
+I~The dashboard/API and scan worker are deployed separately.~Vercel serves the public and owner dashboards; GitHub Actions scans and writes to Neon. Keep platform secrets private and monitor each service.`.split('\n').map((l) => l.split('~'));
 `0.1~Search scope|The one-shot local default lookback is 9 hours; the hosted Actions workflow uses 4 hours. Both default to pages 1 to 10, 100 results each: at most 1,000 requested per query. Requested results are not inspected commits.
 0.2~Discovery process|A matching message makes a commit a candidate. Eligible commits move on to patch inspection.
 1.0~Discovery method|scripts/scan_recent.py discovers through recently active repositories.
@@ -217,13 +217,13 @@ I~The dashboard/API and scan worker are deployed separately.~Vercel serves the w
 16.2~Supported providers|13 of 21 listed: Anthropic, Cloudflare, DeepSeek, Google, GitHub, Groq, Hugging Face, Mistral, OpenAI, OpenRouter, Replicate, Stripe, Together AI.
 18.2~Post-scan workflow|Disclosure needs both email switches; the operator report needs its own. Exit code 3: a later stage failed, scan data is saved.
 19.0~Local loop|python main.py schedule runs a scan and enabled post-scan work, waits 30 minutes, then starts another local cycle.
-19.1~Hosted chain|Start the workflow with continue_scanning enabled. A persisted cycle waits 30 minutes, then queues the next run.
-20.2~Deployment shape|Vercel hosts the dashboard/API; GitHub Actions runs scans against Neon. Keep platform secrets and operational checks current.`.split('\n').forEach((l) => { const [k, v] = l.split('~'), [i, j] = k.split('.'); FEATS[i][2 + +j] = v; });
+19.1~Hosted chain|Start the workflow with continue_scanning enabled. After scan and post-scan work finish, it waits 30 minutes and queues the next run when a persisted run ID exists.
+20.2~Deployment shape|Vercel hosts the public and owner dashboards; GitHub Actions runs scans against Neon. Keep platform secrets and operational checks current.`.split('\n').forEach((l) => { const [k, v] = l.split('~'), [i, j] = k.split('.'); FEATS[i][2 + +j] = v; });
 const SEQ = [[18,0],[0,3],[3,4],[4,5],[5,6],[6,9],[12,13],[13,14],[15,16]];
 const ALT = [[1,0],[2,0],[2,3],[7,6],[8,5],[8,7],[10,9],[11,9],[6,13],[14,15],[15,17],[16,17],[19,18],[20,18]];
 const REL = [...SEQ, ...ALT];
 const STATUS = { I: 'Implemented', P: 'Prototype', H: 'Partially implemented', N: 'Planned' };
-const CAPS = { 8: [['Corpus generator', 'I'], ['Evaluation harness', 'N']], 19: [['Windows Task Scheduler', 'I'], ['Completion-driven loop', 'I'], ['Cloud scheduling', 'N']], 20: [['Docker worker image', 'I'], ['Local V8 dashboard', 'P'], ['Production deployment', 'N']] };
+const CAPS = { 8: [['Corpus generator', 'I'], ['Evaluation harness', 'N']], 19: [['Windows Task Scheduler', 'I'], ['Completion-driven loop', 'I'], ['GitHub Actions scan chain', 'I']], 20: [['FastAPI public dashboard', 'I'], ['GitHub owner portal', 'I'], ['Vercel deployment', 'I']] };
 const TONES = ['#c9e86a', '#79cfe0', '#9fe0bd', '#b8aceb', '#eab676', '#e893ab', '#e4e8e2'];
 let shape = 0, cat = 0, chosen = 0, part = 0, turn = false, near = false;
 chips('galaxy', ['Spiral galaxy', 'Globe', 'Double helix', 'Knot'], (i) => { shape = i; });
@@ -349,15 +349,36 @@ view('galaxy', 20, 0.36, (root) => {
   const N = 3200, seed = [...Array(N * 3)].map(() => (rnd() - 0.5) * 0.5), goals = [0, 1, 2, 3].map((s) => Float32Array.from(seed, (j, k) => at(s, Math.floor(k / 3), N)[k % 3] + j));
   const cloud = points(goals[shape].slice(), glint, 0.042, 0.55, g), dust = cloud.geometry;
   const links = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(REL.length * 6, 3)), line(0xffffff, 0.38)); links.frustumCulled = false; g.add(links);
-  const orbit = new T.Group(); g.add(orbit); mesh(new T.TorusGeometry(1, 0.008, 8, 96), metal(), orbit).rotation.x = FLAT - 0.45;
+  const orbit = new T.Group(); g.add(orbit); const ring = mesh(new T.TorusGeometry(1, 0.008, 8, 96), metal(), orbit);
   orbit.scale.setScalar(1.35); let named = -1;
-  const sats = [0, 1, 2].map((j) => { const s = new T.Group(); orbit.add(s); const skin = std(0x8f99a6, { metalness: 0.65, roughness: 0.35 }), body = mesh(new T.SphereGeometry(j === 2 ? 0.07 : 0.1, 32, 32), skin, s);
-    if (j === 0) s.add(new T.LineSegments(new T.EdgesGeometry(new T.IcosahedronGeometry(0.17)), line(0xdfe6ef, 0.7)));
-    if (j === 1) [0.16, 0.2].forEach((r) => { mesh(new T.TorusGeometry(r, 0.006, 8, 64), skin, s).rotation.x = 1.25; });
-    if (j === 2) [-1, 1].forEach((x) => { mesh(new T.BoxGeometry(0.14, 0.09, 0.008), std(0x2a4a7a, { metalness: 0.7, roughness: 0.3 }), s, x * 0.17); mesh(new T.BoxGeometry(0.08, 0.008, 0.008), skin, s, x * 0.07); });
-    const hit = mesh(new T.SphereGeometry(0.3), hidden, s); hit.userData = { tip: '', key: `s${j}`, noFocus: true }; const tag = new T.Group(); tag.position.y = -0.27; s.add(tag); return { s, hit, body, tag }; });
+  const satMetal = std(0x9ba9b8, { metalness: 0.82, roughness: 0.24 }), satPanel = std(0x31506d, { metalness: 0.72, roughness: 0.3 }), satBright = std(0xd7e0e8, { metalness: 0.9, roughness: 0.18 });
+  const satCores = [new T.SphereGeometry(0.1, 20, 16), new T.IcosahedronGeometry(0.105, 0), new T.OctahedronGeometry(0.11), new T.DodecahedronGeometry(0.1, 0), new RoundedBoxGeometry(0.17, 0.13, 0.12, 2, 0.025), new T.CylinderGeometry(0.075, 0.09, 0.16, 12)];
+  const satGeo = { panel: new T.BoxGeometry(0.22, 0.08, 0.014), smallPanel: new T.BoxGeometry(0.13, 0.055, 0.012), beam: new T.BoxGeometry(0.25, 0.014, 0.014), mast: new T.CylinderGeometry(0.008, 0.012, 0.2, 8), node: new T.SphereGeometry(0.035, 12, 10), ring: new T.TorusGeometry(0.15, 0.008, 8, 40), dish: new T.TorusGeometry(0.09, 0.012, 8, 32), cone: new T.ConeGeometry(0.075, 0.17, 10), pod: new T.SphereGeometry(0.055, 12, 10) };
+  const addSatPart = (geo, material, parent, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => { const o = mesh(geo, material, parent, x, y, z); o.rotation.set(rx, ry, rz); return o; };
+  const dressSatellite = (feature, section, decoration, body) => {
+    decoration.clear();
+    const base = feature % 12, variation = feature % 5, kind = [base, (base + 1 + variation) % 12, (base + 6 + variation) % 12][section], phase = feature * 0.371 + section * 1.13;
+    body.geometry = satCores[kind % satCores.length]; body.scale.setScalar(0.88 + (feature % 5) * 0.055);
+    decoration.rotation.set(Math.sin(phase) * 0.24, phase, Math.cos(phase * 0.7) * 0.2);
+    switch (kind) {
+      case 0: addSatPart(satGeo.beam, satBright, decoration); [-1, 1].forEach((side) => { addSatPart(satGeo.panel, satPanel, decoration, side * 0.19, 0, 0); addSatPart(satGeo.mast, satBright, decoration, side * 0.11, 0, 0, 0, 0, Math.PI / 2); }); break;
+      case 1: addSatPart(satGeo.ring, satBright, decoration, 0, 0, 0, 0.75, phase, 0.35); addSatPart(satGeo.dish, satPanel, decoration, 0.13, 0.1, 0, 1.1, 0.4, 0); addSatPart(satGeo.mast, satBright, decoration, -0.02, 0.16, 0); break;
+      case 2: addSatPart(satGeo.mast, satBright, decoration, 0, 0.16, 0); addSatPart(satGeo.dish, satPanel, decoration, 0.08, 0.12, 0, 0.4, 0.2, 0.3); [-1, 1].forEach((side) => addSatPart(satGeo.node, satBright, decoration, side * 0.14, -0.04, 0)); break;
+      case 3: addSatPart(satGeo.beam, satMetal, decoration, 0, 0, 0, 0, 0, Math.PI / 2); addSatPart(satGeo.beam, satMetal, decoration, 0, 0, 0, 0, Math.PI / 2, Math.PI / 2); [-1, 1].forEach((side) => { addSatPart(satGeo.node, satBright, decoration, side * 0.17, 0, 0); addSatPart(satGeo.node, satPanel, decoration, 0, side * 0.17, 0); }); break;
+      case 4: [-1, 1].forEach((side) => { addSatPart(satGeo.pod, side < 0 ? satPanel : satBright, decoration, side * 0.16, 0.04, 0); addSatPart(satGeo.beam, satMetal, decoration, side * 0.08, 0.04, 0, 0, 0, Math.PI / 2); }); break;
+      case 5: addSatPart(satGeo.ring, satBright, decoration, 0, 0, 0, 0, phase, 0.2); addSatPart(satGeo.ring, satPanel, decoration, 0, 0, 0, phase * 0.4, 0.2, Math.PI / 2); break;
+      case 6: addSatPart(satGeo.cone, satBright, decoration, 0, 0.12, 0); [-1, 1].forEach((side) => addSatPart(satGeo.smallPanel, satPanel, decoration, side * 0.11, -0.04, 0, 0, 0, side * 0.42)); break;
+      case 7: [-1, 1].forEach((side) => { addSatPart(satGeo.panel, satPanel, decoration, side * 0.2, 0, 0, 0, 0, side * 0.12); addSatPart(satGeo.smallPanel, satBright, decoration, 0, side * 0.18, 0, 0, 0, Math.PI / 2); }); addSatPart(satGeo.mast, satBright, decoration, 0, 0.15, 0); break;
+      case 8: addSatPart(satGeo.mast, satMetal, decoration, 0, 0.13, 0); addSatPart(satGeo.dish, satBright, decoration, 0, 0.22, 0, 0, 0, 0); addSatPart(satGeo.node, satPanel, decoration, 0, -0.12, 0); break;
+      case 9: [-1, 1].forEach((side) => { addSatPart(satGeo.pod, satPanel, decoration, side * 0.16, side * 0.06, 0); addSatPart(satGeo.node, satBright, decoration, side * 0.26, side * 0.08, 0.02); }); break;
+      case 10: addSatPart(satGeo.panel, satPanel, decoration, 0, 0, 0.15, 0.3, phase * 0.2, 0); addSatPart(satGeo.panel, satBright, decoration, 0, 0, -0.15, -0.3, phase * 0.2, 0); addSatPart(satGeo.beam, satMetal, decoration, 0, 0, 0, Math.PI / 2, 0, 0); break;
+      default: addSatPart(satGeo.ring, satBright, decoration, 0, 0, 0, phase * 0.25, 0, 0.55); addSatPart(satGeo.mast, satMetal, decoration, 0.14, 0.1, 0, 0, 0, Math.PI / 2); addSatPart(satGeo.node, satPanel, decoration, 0.23, 0.1, 0);
+    }
+  };
+  const sats = [0, 1, 2].map((j) => { const s = new T.Group(); orbit.add(s); const decoration = new T.Group(); s.add(decoration); const skin = std(0x8f99a6, { metalness: 0.65, roughness: 0.35 }), body = mesh(satCores[0], skin, s);
+    const hit = mesh(new T.SphereGeometry(0.3), hidden, s); hit.userData = { tip: '', key: `s${j}`, noFocus: true }; const tag = new T.Group(); tag.position.y = -0.27; s.add(tag); return { s, hit, body, tag, decoration }; });
   const tether = new T.LineSegments(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(18, 3)), line(0xffffff, 0.22)); tether.frustumCulled = false; orbit.add(tether);
-  let spin = 0; const tmp = V(0, 0, 0), ring = orbit.children[0], wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  let spin = 0; const tmp = V(0, 0, 0), wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
   return (t, paused, m) => {
     const still = paused || m.over || near, ease = paused ? 1 : 0.06, p = dust.attributes.position.array, to = goals[shape];
     if (!paused) time.value = t;
@@ -371,10 +392,12 @@ view('galaxy', 20, 0.36, (root) => {
     if (!still) { spin += 0.008; if (turn) { const q = nodes[chosen].n.position, d = Math.atan2(m.ray.origin.x, m.ray.origin.z) - Math.atan2(q.x, q.z) - g.rotation.y; g.rotation.y += Math.atan2(Math.sin(d), Math.cos(d)) * 0.05; } else if (shape) g.rotation.y += 0.002; }
     orbit.visible = chosen >= 0; if (chosen < 0) { sats.forEach(({ hit }) => { hit.userData.tip = ''; }); return null; }
     orbit.position.copy(nodes[chosen].n.position);
-    links.visible = !near; orbit.rotation.y = wrapA(m.az - g.rotation.y) * m.k; ring.rotation.x = FLAT - 0.45 * (1 - m.k);
-    if (named !== chosen) { named = chosen; sats.forEach(({ tag }, j) => { tag.children.forEach((l) => { l.material.map.dispose(); l.material.dispose(); }); tag.clear(); const l = text(`${j + 1}  ${FEATS[chosen][2 + j].split('|')[0]}`, 34, '#f4f6fa'); l.scale.set(2, 0.5, 1); l.renderOrder = 3; l.material.depthTest = false; tag.add(l); }); }
+    const eccentricity = ((chosen % 6) - 2.5) * 0.028, orbitTilt = ((chosen % 7) - 3) * 0.035;
+    orbit.scale.set(1.35 * (1 + eccentricity), 1.35, 1.35 * (1 - eccentricity));
+    links.visible = !near; orbit.rotation.y = wrapA(m.az - g.rotation.y) * m.k; orbit.rotation.z = Math.sin(chosen * 1.618) * 0.12; ring.rotation.x = FLAT - 0.45 * (1 - m.k) + orbitTilt;
+    if (named !== chosen) { named = chosen; sats.forEach(({ tag, body, decoration }, j) => { dressSatellite(chosen, j, decoration, body); tag.children.forEach((l) => { l.material.map.dispose(); l.material.dispose(); }); tag.clear(); const l = text(`${j + 1}  ${FEATS[chosen][2 + j].split('|')[0]}`, 34, '#f4f6fa'); l.scale.set(2, 0.5, 1); l.renderOrder = 3; l.material.depthTest = false; tag.add(l); }); }
     const tone = tones[Math.floor(chosen / 3)], tp = tether.geometry.attributes.position;
-    sats.forEach(({ s, hit, body }, j) => { const a = spin + j * TAU / 3, on = j === part; const free = Math.atan2(Math.cos(a), Math.sin(a) * 0.9), set = [-2.094, 2.094, 0][j] + (paused ? 0 : Math.sin(t * 0.4) * 0.07), q = free + wrapA(set - free) * m.k; s.position.set(Math.sin(q), Math.sin(a) * 0.435 * (1 - m.k), Math.cos(q) * (1 - 0.1 * (1 - m.k))); s.scale.setScalar(on ? 1.35 : 1); body.material.color.set(on ? tone : 0x9aa3ad); body.material.emissive.set(on ? tone : 0x000000); body.material.emissiveIntensity = 0.45; body.rotation.y = spin * 2; tp.setXYZ(j * 2 + 1, s.position.x, s.position.y, s.position.z); hit.userData.tip = FEATS[chosen][2 + j].split('|')[0]; }); tp.needsUpdate = true;
+    sats.forEach(({ s, hit, body }, j) => { const a = spin * (1 + j * 0.035) + j * TAU / 3 + chosen * 0.12, on = j === part, radius = [0.72, 0.9, 1.08][j] * (0.98 + (chosen % 4) * 0.025), incline = 0.28 + ((chosen + j) % 5) * 0.045; const free = Math.atan2(Math.cos(a), Math.sin(a) * 0.9), set = [-2.094, 2.094, 0][j] + (paused ? 0 : Math.sin(t * 0.4 + chosen * 0.31) * 0.07), q = free + wrapA(set - free) * m.k; s.position.set(Math.sin(q) * radius, Math.sin(a) * incline * (1 - m.k), Math.cos(q) * radius * (1 - 0.1 * (1 - m.k))); s.scale.setScalar(on ? 1.35 : 1); body.material.color.set(on ? tone : 0x9aa3ad); body.material.emissive.set(on ? tone : 0x000000); body.material.emissiveIntensity = 0.45; body.rotation.y = spin * 2; tp.setXYZ(j * 2 + 1, s.position.x, s.position.y, s.position.z); hit.userData.tip = FEATS[chosen][2 + j].split('|')[0]; }); tp.needsUpdate = true;
     return near ? nodes[chosen].n : null;
   };
 }, (k) => { if (typeof k === 'string') show(chosen, +k[1]); else { picked = performance.now(); show(k); turn = near = true; } dirty(); });
