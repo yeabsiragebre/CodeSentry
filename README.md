@@ -24,7 +24,7 @@
 
 ---
 
-CodeSentry searches **public GitHub commit messages** for credential-related phrases, inspects the matching commit patches, and stores potential exposures with scan coverage and provenance. It helps maintainers notice accidental public commits and review them responsibly.
+CodeSentry's primary discovery route is **GitHub commit search**: it searches public commit messages for credential-related phrases, inspects the matching commit patches, and stores potential exposures with scan coverage and provenance. It helps maintainers notice accidental public commits and review them responsibly.
 
 > [!IMPORTANT]
 > A finding is a heuristic candidate. It is not proof that a credential is real, active, exploitable, or owned by the repository owner. GitHub indexing, selected search pages, patch availability, rate limits, and time bounds can leave commits uninspected. Public scanning never tests a discovered credential.
