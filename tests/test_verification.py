@@ -69,9 +69,8 @@ class TestFingerprinting:
 class TestTriaging:
     """Tests for local credential triage."""
 
-    def test_triage_high_confidence_strong_pattern(self):
-        """Test high confidence for strong provider pattern."""
-        # AWS-like key
+    def test_triage_filters_aws_access_key_id_without_a_secret_key(self):
+        """An AWS access-key identifier is not the secret access key."""
         value = "AKIA7M2Q9X4P6R8S1T3V"
         result, confidence = triage_credential(
             value,
@@ -81,8 +80,8 @@ class TestTriaging:
             file_path="config/prod.yml",
         )
 
-        assert result == TriageResult.HIGH_CONFIDENCE
-        assert confidence >= 0.8
+        assert result == TriageResult.FILTERED
+        assert confidence == 0.0
 
     def test_triage_filtered_placeholder(self):
         """Test filtering of obvious placeholders."""

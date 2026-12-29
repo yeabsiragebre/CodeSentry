@@ -1,0 +1,165 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1560 960" role="img" aria-labelledby="title desc">
+  <title id="title">CodeSentry system architecture</title>
+  <desc id="desc">A five-stage architecture diagram showing run control, GitHub commit search and patch inspection, candidate refinement and local review, SQLite and Neon storage modes, and the public dashboard, owner portal, and gated responsible disclosure.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#11140d"/>
+      <stop offset="1" stop-color="#070806"/>
+    </linearGradient>
+    <linearGradient id="volt" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#d4ff00" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#d4ff00" stop-opacity=".025"/>
+    </linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto">
+      <path d="M0 0L10 5L0 10Z" fill="#d4ff00"/>
+    </marker>
+    <style>
+      text{font-family:Inter,Manrope,Arial,sans-serif;fill:#f3f5ec}
+      .muted{fill:#a4aa98}.tiny{font-size:13px}.small{font-size:15px}.body{font-size:17px}.label{font-size:13px;font-weight:700;letter-spacing:1.5px;fill:#d4ff00}.title{font-size:31px;font-weight:700;letter-spacing:-.6px}.stage{font-size:19px;font-weight:700}.card-title{font-size:16px;font-weight:700}.outline{fill:#10130d;stroke:#303728;stroke-width:1.5}.inner{fill:#0b0d09;stroke:#293021;stroke-width:1.2}.line{stroke:#d4ff00;stroke-width:2.2;fill:none;marker-end:url(#arrow)}.chip{fill:#d4ff00;fill-opacity:.12;stroke:#d4ff00;stroke-opacity:.5}.chiptext{font-size:12px;font-weight:700;fill:#e2ff67}.number{font-size:14px;font-weight:800;fill:#080a05}
+    </style>
+  </defs>
+  <rect width="1560" height="960" rx="28" fill="url(#bg)"/>
+  <path d="M0 112H1560" stroke="#2b3022"/>
+  <text x="42" y="47" class="label">CODESENTRY / SYSTEM ARCHITECTURE</text>
+  <text x="42" y="86" class="title">Public discovery. Local review. Carefully gated action.</text>
+  <text x="1515" y="55" class="tiny muted" text-anchor="end">CURRENT RUNTIME PATHS</text>
+  <text x="1515" y="79" class="small muted" text-anchor="end">Local SQLite · GitHub Actions · Neon · Vercel</text>
+
+  <!-- Main stage cards -->
+  <g transform="translate(34 142)">
+    <rect class="outline" width="276" height="694" rx="20"/>
+    <circle cx="27" cy="34" r="15" fill="#d4ff00"/><text x="27" y="39" class="number" text-anchor="middle">01</text>
+    <text x="52" y="40" class="stage">Run control</text>
+    <text x="20" y="72" class="small muted">One bounded scan cycle</text>
+    <rect class="inner" x="16" y="100" width="244" height="140" rx="14"/>
+    <text x="32" y="128" class="label">LOCAL</text>
+    <text x="32" y="156" class="card-title">main.py scan</text>
+    <text x="32" y="181" class="small muted">One scan, then post-scan work.</text>
+    <text x="32" y="205" class="small muted">SQLite is the local default.</text>
+    <rect class="inner" x="16" y="256" width="244" height="196" rx="14"/>
+    <text x="32" y="284" class="label">HOSTED SCAN</text>
+    <text x="32" y="313" class="card-title">GitHub Actions</text>
+    <text x="32" y="339" class="small muted">16 concurrent scan tasks</text>
+    <text x="32" y="364" class="small muted">One active workflow chain</text>
+    <text x="32" y="389" class="small muted">Manual start; wait 30 minutes</text>
+    <text x="32" y="414" class="small muted">after scan and post-scan work.</text>
+    <rect class="chip" x="16" y="470" width="244" height="54" rx="12"/>
+    <text x="32" y="493" class="chiptext">16 workers = task concurrency</text>
+    <text x="32" y="512" class="tiny muted">It is not 16 GitHub accounts.</text>
+    <text x="20" y="567" class="small muted">Failure before a run is saved</text>
+    <text x="20" y="590" class="small muted">does not start another cycle.</text>
+  </g>
+
+  <g transform="translate(338 142)">
+    <rect class="outline" width="276" height="694" rx="20"/>
+    <circle cx="27" cy="34" r="15" fill="#d4ff00"/><text x="27" y="39" class="number" text-anchor="middle">02</text>
+    <text x="52" y="40" class="stage">Discover</text>
+    <text x="20" y="72" class="small muted">Search public commit messages</text>
+    <rect class="inner" x="16" y="100" width="244" height="128" rx="14"/>
+    <text x="32" y="129" class="label">PLAN</text>
+    <text x="32" y="158" class="card-title">Phrase × time × page</text>
+    <text x="32" y="184" class="small muted">UTC windows; pages 1–10</text>
+    <text x="32" y="207" class="small muted">up to 100 results per page.</text>
+    <rect class="inner" x="16" y="244" width="244" height="150" rx="14"/>
+    <text x="32" y="273" class="label">GITHUB API</text>
+    <text x="32" y="302" class="card-title">Search, then inspect</text>
+    <text x="32" y="328" class="small muted">Fetch eligible commit details</text>
+    <text x="32" y="351" class="small muted">and returned patch content.</text>
+    <text x="32" y="375" class="small muted">Public scanning never tests keys.</text>
+    <rect class="inner" x="16" y="410" width="244" height="116" rx="14"/>
+    <text x="32" y="439" class="label">COVERAGE LEDGER</text>
+    <text x="32" y="468" class="small">Completed · incomplete</text>
+    <text x="32" y="492" class="small">deferred · unavailable · stop reason</text>
+    <text x="20" y="570" class="small muted">A search result is not an</text>
+    <text x="20" y="593" class="small muted">inspected commit. Partial runs</text>
+    <text x="20" y="616" class="small muted">retain their useful results.</text>
+  </g>
+
+  <g transform="translate(642 142)">
+    <rect class="outline" width="276" height="694" rx="20"/>
+    <circle cx="27" cy="34" r="15" fill="#d4ff00"/><text x="27" y="39" class="number" text-anchor="middle">03</text>
+    <text x="52" y="40" class="stage">Refine</text>
+    <text x="20" y="72" class="small muted">Detection and local review v3</text>
+    <rect class="inner" x="16" y="100" width="244" height="128" rx="14"/>
+    <text x="32" y="129" class="label">EXTRACT + FILTER</text>
+    <text x="32" y="157" class="small">Provider formats and specific</text>
+    <text x="32" y="180" class="small">generic assignments become</text>
+    <text x="32" y="203" class="small">candidates for deterministic review.</text>
+    <rect class="inner" x="16" y="244" width="244" height="174" rx="14"/>
+    <text x="32" y="273" class="label">NON-SECRET GUARDS</text>
+    <text x="32" y="302" class="small">Environment lookups · URLs</text>
+    <text x="32" y="326" class="small">empty assignments · AWS key IDs</text>
+    <text x="32" y="350" class="small">Firebase public web config</text>
+    <text x="32" y="386" class="tiny muted">Context can still be ambiguous.</text>
+    <rect class="chip" x="16" y="434" width="244" height="112" rx="14"/>
+    <text x="32" y="462" class="label">REVIEW OUTCOME</text>
+    <text x="32" y="490" class="small"><tspan fill="#d4ff00">PASS</tspan><tspan class="muted"> · credential-like evidence</tspan></text>
+    <text x="32" y="514" class="small"><tspan fill="#ff9b88">FAIL</tspan><tspan class="muted"> · not credential-like</tspan></text>
+    <text x="32" y="538" class="small"><tspan fill="#b8d9ff">UNSURE</tspan><tspan class="muted"> · human review</tspan></text>
+    <text x="20" y="594" class="small muted">Only a current PASS can enter</text>
+    <text x="20" y="617" class="small muted">the automatic disclosure gate.</text>
+    <text x="20" y="640" class="small muted">PASS does not verify a key.</text>
+  </g>
+
+  <g transform="translate(946 142)">
+    <rect class="outline" width="276" height="694" rx="20"/>
+    <circle cx="27" cy="34" r="15" fill="#d4ff00"/><text x="27" y="39" class="number" text-anchor="middle">04</text>
+    <text x="52" y="40" class="stage">Persist</text>
+    <text x="20" y="72" class="small muted">Mode depends on the runtime</text>
+    <rect x="16" y="100" width="244" height="174" rx="14" fill="url(#volt)" stroke="#849d1d" stroke-width="1.4"/>
+    <text x="32" y="130" class="label">CURRENT HOSTED PATH</text>
+    <text x="32" y="161" class="card-title">Neon PostgreSQL</text>
+    <text x="32" y="188" class="small muted">GitHub Actions writes scan,</text>
+    <text x="32" y="211" class="small muted">review and delivery records</text>
+    <text x="32" y="234" class="small muted">directly to the shared database.</text>
+    <text x="32" y="258" class="tiny muted">Vercel reads this same store.</text>
+    <rect class="inner" x="16" y="290" width="244" height="152" rx="14"/>
+    <text x="32" y="319" class="label">LOCAL DEVELOPMENT</text>
+    <text x="32" y="348" class="card-title">SQLite</text>
+    <text x="32" y="375" class="small muted">Default local scan database.</text>
+    <text x="32" y="399" class="small muted">The local dashboard reads it.</text>
+    <text x="32" y="423" class="small muted">Keep the file and exports private.</text>
+    <rect class="inner" x="16" y="458" width="244" height="144" rx="14"/>
+    <text x="32" y="487" class="label">OPTIONAL HYBRID MODE</text>
+    <text x="32" y="516" class="small">Durable SQLite worker file</text>
+    <text x="32" y="540" class="small">→ batched, retryable publish</text>
+    <text x="32" y="564" class="small">→ Neon dashboard storage</text>
+    <text x="32" y="587" class="tiny muted">Not used by current Actions job.</text>
+  </g>
+
+  <g transform="translate(1250 142)">
+    <rect class="outline" width="276" height="694" rx="20"/>
+    <circle cx="27" cy="34" r="15" fill="#d4ff00"/><text x="27" y="39" class="number" text-anchor="middle">05</text>
+    <text x="52" y="40" class="stage">Serve + notify</text>
+    <text x="20" y="72" class="small muted">Separate public and owner paths</text>
+    <rect class="inner" x="16" y="100" width="244" height="130" rx="14"/>
+    <text x="32" y="129" class="label">PUBLIC · VERCEL</text>
+    <text x="32" y="158" class="card-title">FastAPI + dashboard</text>
+    <text x="32" y="184" class="small muted">Coarsened aggregates only;</text>
+    <text x="32" y="207" class="small muted">no finding-level public records.</text>
+    <rect class="inner" x="16" y="246" width="244" height="143" rx="14"/>
+    <text x="32" y="275" class="label">PRIVATE · OWNER PORTAL</text>
+    <text x="32" y="304" class="card-title">GitHub identity + ownership</text>
+    <text x="32" y="330" class="small muted">Masked findings and activity.</text>
+    <text x="32" y="354" class="small muted">Provider checks are per-finding,</text>
+    <text x="32" y="377" class="small muted">owner-confirmed and allowlisted.</text>
+    <rect class="inner" x="16" y="405" width="244" height="200" rx="14"/>
+    <text x="32" y="434" class="label">RESPONSIBLE DISCLOSURE</text>
+    <text x="32" y="463" class="small">Current PASS + provenance</text>
+    <text x="32" y="487" class="small">+ published contact + policy</text>
+    <text x="32" y="511" class="small">+ dedupe / cooldown / suppression</text>
+    <path d="M32 530H244" stroke="#293021"/>
+    <text x="32" y="557" class="card-title">SMTP → recorded outcome</text>
+    <text x="32" y="582" class="tiny muted">No raw credential in the message.</text>
+  </g>
+
+  <!-- Connections -->
+  <path class="line" d="M312 485H330"/>
+  <path class="line" d="M616 485H634"/>
+  <path class="line" d="M920 485H938"/>
+  <path class="line" d="M1224 485H1242"/>
+  <rect x="34" y="864" width="1492" height="54" rx="14" fill="#0c0f09" stroke="#293021"/>
+  <circle cx="58" cy="891" r="5" fill="#d4ff00"/>
+  <text x="74" y="896" class="small">Trust boundary: public scans inspect patch text only. Provider validation is a separate, explicitly confirmed owner action.</text>
+  <text x="1502" y="896" class="small muted" text-anchor="end">Coverage stays visible · PARTIAL runs are retained</text>
+</svg>

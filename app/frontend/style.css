@@ -250,8 +250,8 @@ h1,h2,h3,dd,.brand,#boot b{font-family:Sora,system-ui,sans-serif!important}
 .zoomout{position:absolute;z-index:2;top:.8rem;right:.8rem;display:flex;gap:.45rem;align-items:center;min-height:44px;padding:.4rem .85rem;border:1px solid #ffffff30;border-radius:10px;background:#0b0e0fe6!important;color:#f4f6f3!important;font-size:.85rem}.zoomout:hover{border-color:#d4ff00}.zoomout:focus-visible{outline:2px solid #d4ff00;outline-offset:2px}.zoomout[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.explore .stage,.stage::after{transition:none}}
 
-/* hex tile page background, from the earlier dashboard */
-body::before{opacity:.035}body::after{opacity:.35;mask:radial-gradient(180px at var(--mx,-999px) var(--my,-999px),#000,transparent)}
+/* Keep the cursor spotlight on a small composited layer; its mask stays static. */
+body::before{opacity:.035}body::after{inset:auto;left:0;top:0;right:auto;bottom:auto;width:360px;height:360px;opacity:.35;mask:radial-gradient(circle 180px at center,#000,transparent);transform:translate3d(calc(var(--mx,-999px) - 180px),calc(var(--my,-999px) - 180px),0);will-change:transform}
 [data-mode=light] body::before,[data-mode=light] body::after{filter:brightness(.45)}
 
 /* fallback that clears the splash if a script fails */
@@ -270,3 +270,12 @@ body::before{opacity:.035}body::after{opacity:.35;mask:radial-gradient(180px at 
 @keyframes repo-spin{to{--spin:360deg}}
 body[data-paused="1"] .repo-card{animation-play-state:paused}
 @media(prefers-reduced-motion:reduce){.repo-card,.ready .repo-card{animation:none}.repo-card,.repo-star i{transition:none}}
+
+/* Finding refinement and disclosure gates */
+.refinery{margin-top:2rem;padding:clamp(1.15rem,2.5vw,2rem);border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 8% 0%,color-mix(in srgb,var(--v) 10%,transparent),transparent 54%),var(--card);overflow:hidden}
+.refinery-heading{max-width:52rem}.refinery-kicker{display:inline-flex;align-items:center;gap:.65rem;color:var(--v);font:700 .7rem/1.4 Manrope,sans-serif;letter-spacing:.16em}.refinery-kicker i{width:1.65rem;height:1px;background:var(--v);opacity:.8}.refinery-heading h3{margin:.65rem 0 .45rem;font:600 clamp(1.3rem,2.3vw,1.85rem)/1.25 Sora,sans-serif;letter-spacing:-.035em;color:var(--text)}.refinery-heading>p{max-width:44rem;color:var(--muted);font-size:.94rem}
+.refinery-flow{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.75rem;margin:1.5rem 0 1rem;padding:0;list-style:none}.refinery-flow li{position:relative;min-width:0;min-height:148px;padding:1rem;border:1px solid var(--line);border-radius:14px;background:color-mix(in srgb,var(--card) 82%,var(--bg));}.refinery-flow li:not(:last-child)::after{position:absolute;z-index:1;top:1.38rem;right:-.78rem;width:.8rem;height:1px;background:var(--v);content:"";opacity:.65}.refinery-index{display:inline-flex;align-items:center;justify-content:center;min-width:2rem;height:1.55rem;margin-bottom:.95rem;border:1px solid color-mix(in srgb,var(--v) 48%,var(--line));border-radius:99px;color:var(--v);font:700 .67rem/1 Manrope,sans-serif;letter-spacing:.08em}.refinery-flow b{display:block;margin-bottom:.38rem;color:var(--text);font:600 .93rem/1.35 Sora,sans-serif}.refinery-flow p{color:var(--muted)!important;font-size:.82rem!important;line-height:1.55!important}.refinery-note{display:flex;align-items:flex-start;gap:.55rem;margin-top:1rem!important;padding-top:.85rem;border-top:1px solid var(--line);color:var(--muted)!important;font-size:.8rem!important}.refinery-note span{flex:0 0 auto;color:var(--v);font-size:.65rem;padding-top:.3rem}
+.refinery :focus-visible{outline:2px solid var(--v);outline-offset:3px}
+@media(max-width:900px){.refinery-flow{grid-template-columns:repeat(2,minmax(0,1fr))}.refinery-flow li:not(:last-child)::after{display:none}}
+@media(max-width:520px){.refinery-flow{grid-template-columns:1fr}.refinery-flow li{min-height:0}.refinery{padding:1rem;border-radius:15px}.refinery-kicker{font-size:.62rem}}
+@media(prefers-reduced-motion:reduce){.refinery *{scroll-behavior:auto}}

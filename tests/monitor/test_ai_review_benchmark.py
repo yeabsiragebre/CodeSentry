@@ -82,9 +82,13 @@ def test_local_rules_fail_obvious_placeholders_but_leave_ambiguous_unsure() -> N
     assert local_decision("opaque-but-unrecognized-shape", "generic") is None
 
 
-def test_provider_prefix_does_not_hide_dummy_word_and_aws_shape_is_not_entropy_gated() -> None:
+def test_provider_prefix_does_not_hide_dummy_word_and_aws_identifier_is_not_a_secret() -> None:
     assert local_decision("AKIAYOUR_KEY_HERE", "aws") == ("FAIL", "dummy_edge")
-    assert local_decision("AKIAA1B2C3D4A1B2", "aws") == ("PASS", "provider_shape")
+    assert local_decision("AKIAA1B2C3D4A1B2", "aws") is None
+    assert local_decision("AKIA7M2Q9X4P6R8S1T3V", "aws") == (
+        "FAIL",
+        "non_secret_identifier",
+    )
 
 
 @pytest.mark.parametrize(

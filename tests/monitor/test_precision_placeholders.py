@@ -1,5 +1,6 @@
 from app.detection.filters import is_placeholder_value
 from app.detection.models import Candidate, ExtractionMethod
+from app.detection.pipeline import analyze_content
 from app.monitor.precision import classify_public_candidate, iter_provider_matches
 
 
@@ -66,16 +67,62 @@ def test_provider_fixture_is_rejected_but_opaque_anthropic_shape_is_preserved():
     assert classify_public_candidate(_candidate(opaque)) == ("Anthropic key", "Anthropic")
 
 
-def test_aws_access_key_id_is_not_rejected_as_a_generic_identifier():
-    candidate = _candidate("AKIA7M2Q9X4P6R8S1T3V")
-    candidate = candidate.model_copy(
-        update={
-            "variable_name": "AWS_ACCESS_KEY_ID",
-            "context": f'AWS_ACCESS_KEY_ID = "{candidate.value}"',
-        }
+def test_aws_access_key_ids_are_not_reported_as_secret_values():
+    values = (
+        "AKIA7M2Q9X4P6R8S1T3V",
+        "ASIA7M2Q9X4P6R8S1T3V",
     )
+    for value in values:
+        candidate = _candidate(value).model_copy(
+            update={
+                "variable_name": "AWS_ACCESS_KEY_ID",
+                "context": f'AWS_ACCESS_KEY_ID = "{value}"',
+            }
+        )
+        assert classify_public_candidate(candidate) is None
+        assert list(iter_provider_matches(value)) == []
 
-    assert classify_public_candidate(candidate) == ("AWS access key", "AWS")
+
+def test_public_firebase_web_config_key_is_not_reported_but_google_key_still_is():
+    value = "AIzaA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r"
+    config = "\n".join(
+        (
+            "const firebaseConfig = {",
+            f'  apiKey: "{value}",',
+            '  authDomain: "sample.firebaseapp.com",',
+            '  projectId: "sample-project",',
+            '  storageBucket: "sample.appspot.com",',
+            '  messagingSenderId: "1234567890",',
+            '  appId: "1:1234567890:web:abcdef",',
+            "};",
+            "initializeApp(firebaseConfig);",
+        )
+    )
+    candidate = _candidate(value).model_copy(update={"variable_name": "apiKey", "context": config})
+
+    assert classify_public_candidate(candidate) is None
+    assert list(iter_provider_matches(config)) == []
+    assert classify_public_candidate(_candidate(value)) == ("Google API key", "Google")
+
+
+def test_nonsecret_code_examples_do_not_become_public_findings():
+    examples = (
+        "PERSISTENCE_THRESHOLD = 60",
+        'groq_api_key = os.getenv("GROQ_API_KEY")',
+        "GEMINI_API_KEY = ",
+        'api_key = os.getenv("YOUTUBE_API_KEY")',
+        'YOUTUBE_API_URL = "https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&maxResults=50&fields=items/contentDetails/videoId,nextPageToken,pageInfo&key="',
+        "from cryptography.fernet import Fernet",
+    )
+    for source in examples:
+        analyses = analyze_content(source, "src/config.py")
+        public_matches = [
+            classify_public_candidate(analysis.candidate)
+            for analysis in analyses
+            if analysis.survived_filtering
+        ]
+        assert not any(public_matches), source
+        assert list(iter_provider_matches(source)) == [], source
 
 
 def test_credential_labels_and_template_instructions_are_not_values():

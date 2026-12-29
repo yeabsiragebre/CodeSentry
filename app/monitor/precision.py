@@ -8,13 +8,14 @@ from collections import Counter
 from collections.abc import Iterator
 
 from app.detection.filters import (
+    is_aws_access_key_id_value,
     is_non_secret_reference,
     is_placeholder_value,
 )
 from app.detection.models import Candidate
 
 # Bump when commit-search precision wiring or its shared placeholder filters change.
-ASSESSMENT_INTEGRATION_VERSION = "commit-search-precision-v7.4"
+ASSESSMENT_INTEGRATION_VERSION = "commit-search-precision-v7.5"
 
 _PROVIDER_PATTERNS: tuple[tuple[str, str, re.Pattern[str]], ...] = (
     (
@@ -59,6 +60,36 @@ _GENERIC_IGNORED_PATH = re.compile(
     r"(?:\.lock$|\.example$|\.sample$|\.template$|\.dist$|\.min\.[^/]+$|"
     r"\.test\.[^/]+$|_test\.[^/]+$)"
 )
+_FIREBASE_CONFIG_MARKERS = (
+    "authdomain",
+    "projectid",
+    "storagebucket",
+    "messagingsenderid",
+    "appid",
+    "measurementid",
+)
+
+
+def _is_public_firebase_web_key(value: str, context: str) -> bool:
+    """Recognize Google API keys embedded in a Firebase web config object.
+
+    Firebase web API keys are client project identifiers and are expected to be
+    public. Require a Firebase marker plus at least two independent config
+    fields so ordinary Google API keys keep their existing detection path.
+    """
+    if not value.startswith("AIza"):
+        return False
+    normalized = context.casefold()
+    firebase_marker = "firebaseconfig" in normalized or "firebase/" in normalized
+    matching_fields = sum(marker in normalized for marker in _FIREBASE_CONFIG_MARKERS)
+    return firebase_marker and matching_fields >= 2
+
+
+def _line_context(text: str, offset: int, radius: int = 3) -> str:
+    """Return nearby source lines around a provider match without changing offsets."""
+    lines = text.splitlines(keepends=True)
+    line_index = text.count("\n", 0, offset)
+    return "".join(lines[max(0, line_index - radius) : line_index + radius + 1])
 
 
 def _entropy(value: str) -> float:
@@ -80,6 +111,8 @@ def classify_public_candidate(candidate: Candidate) -> tuple[str, str] | None:
     """
     value = candidate.value.strip().strip("\"'`")
     if not value or _looks_like_placeholder(value) or is_non_secret_reference(candidate)[0]:
+        return None
+    if _is_public_firebase_web_key(value, candidate.context):
         return None
 
     path = candidate.source_path.replace("\\", "/")
@@ -124,5 +157,7 @@ def iter_provider_matches(text: str) -> Iterator[tuple[str, str, str, int, int]]
             continue
         for match in pattern.finditer(text):
             value = match.group(0)
-            if not _looks_like_placeholder(value):
-                yield label, provider, value, match.start(), match.end()
+            context = _line_context(text, match.start())
+            if not _looks_like_placeholder(value) and not is_aws_access_key_id_value(value):
+                if not _is_public_firebase_web_key(value, context):
+                    yield label, provider, value, match.start(), match.end()

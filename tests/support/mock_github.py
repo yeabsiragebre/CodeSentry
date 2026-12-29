@@ -29,8 +29,15 @@ def make_secret_patch(rng: random.Random, kind: str) -> tuple[str, str | None]:
         patch = f'@@ -0,0 +1,1 @@\n+GITHUB_TOKEN = "{canary}"\n'
         return patch, canary
     elif kind == "aws_key":
-        canary = "AKIA" + "".join(rng.choices("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", k=16))
-        patch = f'@@ -0,0 +1,1 @@\n+AWS_ACCESS_KEY_ID = "{canary}"\n'
+        access_key_id = "AKIA" + "".join(rng.choices("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ", k=16))
+        canary = "".join(
+            rng.choices("0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz/+", k=40)
+        )
+        patch = (
+            "@@ -0,0 +1,2 @@\n"
+            f'+AWS_ACCESS_KEY_ID = "{access_key_id}"\n'
+            f'+AWS_SECRET_ACCESS_KEY = "{canary}"\n'
+        )
         return patch, canary
     elif kind == "stripe_key":
         canary = "sk_live_" + "".join(

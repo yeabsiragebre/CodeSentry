@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 570" role="img" aria-labelledby="title desc">
+  <title id="title">CodeSentry finding refinement and disclosure gate</title>
+  <desc id="desc">A four-stage diagram showing patch signals passing through non-secret filters, deterministic local review version 3, and a separate automatic disclosure eligibility gate.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#11140d"/><stop offset="1" stop-color="#070806"/></linearGradient>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0L10 5L0 10Z" fill="#d4ff00"/></marker>
+    <style>
+      text{font-family:Inter,Manrope,Arial,sans-serif;fill:#f3f5ec}.kicker{font-size:13px;font-weight:700;letter-spacing:1.5px;fill:#d4ff00}.title{font-size:30px;font-weight:700;letter-spacing:-.6px}.stage{font-size:18px;font-weight:700}.body{font-size:15px}.muted{fill:#a4aa98;font-size:14px}.tiny{fill:#a4aa98;font-size:12px}.card{fill:#10130d;stroke:#303728;stroke-width:1.5}.inside{fill:#0b0d09;stroke:#293021;stroke-width:1.1}.arrow{stroke:#d4ff00;stroke-width:2.2;fill:none;marker-end:url(#arrow)}.volt{fill:#d4ff00}.pass{fill:#d4ff00}.fail{fill:#ff9b88}.unsure{fill:#b8d9ff}.chip{fill:#d4ff00;fill-opacity:.1;stroke:#d4ff00;stroke-opacity:.45}
+    </style>
+  </defs>
+  <rect width="1240" height="570" rx="26" fill="url(#bg)"/>
+  <text x="36" y="42" class="kicker">THE FINDING REFINERY</text>
+  <text x="36" y="83" class="title">A candidate earns no email from a pattern match alone.</text>
+  <text x="1204" y="47" class="tiny" text-anchor="end">DETERMINISTIC · OFFLINE · VERSIONED</text>
+
+  <g transform="translate(36 116)">
+    <rect class="card" width="268" height="264" rx="18"/>
+    <circle cx="25" cy="28" r="13" class="volt"/><text x="25" y="33" font-size="12" font-weight="800" fill="#080a05" text-anchor="middle">1</text>
+    <text x="48" y="34" class="stage">Patch signal</text>
+    <text x="20" y="69" class="muted">Search finds a commit; CodeSentry</text>
+    <text x="20" y="91" class="muted">inspects returned changed lines.</text>
+    <rect class="inside" x="18" y="114" width="232" height="62" rx="11"/>
+    <text x="34" y="140" class="body">Provider-shaped value</text>
+    <text x="34" y="162" class="tiny">or specific credential assignment</text>
+    <text x="20" y="207" class="body">Candidate extraction is a broad</text>
+    <text x="20" y="230" class="body">signal—not a validity check.</text>
+  </g>
+  <path class="arrow" d="M309 248H331"/>
+  <g transform="translate(340 116)">
+    <rect class="card" width="268" height="264" rx="18"/>
+    <circle cx="25" cy="28" r="13" class="volt"/><text x="25" y="33" font-size="12" font-weight="800" fill="#080a05" text-anchor="middle">2</text>
+    <text x="48" y="34" class="stage">Precision filter</text>
+    <text x="20" y="69" class="muted">Drop common non-secret references</text>
+    <text x="20" y="91" class="muted">before public finding persistence.</text>
+    <rect class="inside" x="18" y="114" width="232" height="111" rx="11"/>
+    <text x="34" y="141" class="body">Environment lookups · URLs</text>
+    <text x="34" y="164" class="body">Empty values · AWS key IDs</text>
+    <text x="34" y="187" class="body">Firebase public web config</text>
+    <text x="20" y="250" class="tiny">Context and source path still matter.</text>
+  </g>
+  <path class="arrow" d="M613 248H635"/>
+  <g transform="translate(644 116)">
+    <rect class="card" width="268" height="264" rx="18"/>
+    <circle cx="25" cy="28" r="13" class="volt"/><text x="25" y="33" font-size="12" font-weight="800" fill="#080a05" text-anchor="middle">3</text>
+    <text x="48" y="34" class="stage">Local review v3</text>
+    <text x="20" y="69" class="muted">Rules record a reason and version.</text>
+    <rect class="inside" x="18" y="96" width="232" height="132" rx="11"/>
+    <text x="34" y="124" class="body"><tspan class="pass">PASS</tspan><tspan> · credential-like evidence</tspan></text>
+    <text x="34" y="153" class="body"><tspan class="fail">FAIL</tspan><tspan> · clear non-secret / dummy</tspan></text>
+    <text x="34" y="182" class="body"><tspan class="unsure">UNSURE</tspan><tspan> · not settled locally</tspan></text>
+    <text x="34" y="211" class="body">ERROR · review did not finish</text>
+    <text x="20" y="253" class="tiny">Old PASS decisions do not carry forward.</text>
+  </g>
+  <path class="arrow" d="M917 248H939"/>
+  <g transform="translate(948 116)">
+    <rect class="card" width="256" height="264" rx="18" stroke="#829d10"/>
+    <circle cx="25" cy="28" r="13" class="volt"/><text x="25" y="33" font-size="12" font-weight="800" fill="#080a05" text-anchor="middle">4</text>
+    <text x="48" y="34" class="stage">Disclosure gate</text>
+    <text x="20" y="69" class="muted">Automatic delivery requires all</text>
+    <text x="20" y="91" class="muted">configured checks to pass.</text>
+    <rect class="chip" x="18" y="114" width="220" height="95" rx="11"/>
+    <text x="34" y="141" class="body">Current PASS + provenance</text>
+    <text x="34" y="164" class="body">+ published recipient + policy</text>
+    <text x="34" y="187" class="body">+ dedupe / cooldown / no suppression</text>
+    <text x="20" y="239" class="body">Then SMTP; delivery is audited.</text>
+    <text x="20" y="258" class="tiny">Raw credential values stay out of email.</text>
+  </g>
+
+  <rect x="36" y="410" width="1168" height="112" rx="16" fill="#0b0d09" stroke="#293021"/>
+  <path d="M425 425V507M815 425V507" stroke="#293021"/>
+  <text x="58" y="443" class="kicker">WHAT PASS MEANS</text>
+  <text x="58" y="474" class="body">The shape and context met local rules.</text>
+  <text x="58" y="499" class="muted">It does not prove the value works.</text>
+  <text x="448" y="443" class="kicker">WHAT DOES NOT AUTO-SEND</text>
+  <text x="448" y="474" class="body">FAIL · UNSURE · ERROR · stale review</text>
+  <text x="448" y="499" class="muted">No current PASS means no automatic notice.</text>
+  <text x="838" y="443" class="kicker">PUBLIC SCAN BOUNDARY</text>
+  <text x="838" y="474" class="body">No provider calls during public scanning.</text>
+  <text x="838" y="499" class="muted">Owner checks are separate and require consent.</text>
+  <text x="36" y="548" class="tiny">False positives and false negatives remain possible. Coverage limits and review outcomes are recorded for follow-up.</text>
+</svg>
