@@ -5,17 +5,17 @@
 <title>CodeSentry | Watching public commits for leaked secrets</title>
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Sora:wght@500;600;700&display=swap">
-<link rel="stylesheet" href="/static/style.css?v=57">
+<link rel="stylesheet" href="/static/style.css?v=58">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
-<script type="module" src="/static/visualizations.js?v=57"></script>
-<script src="/static/public.js?v=57" defer></script>
+<script type="module" src="/static/visualizations.js?v=58"></script>
+<script src="/static/public.js?v=58" defer></script>
 <script src="/static/owner_portal.js?v=57" defer></script>
 </head>
 <body>
 <div id="boot" aria-hidden="true"><div><svg class="mark" viewBox="316 230 622 717" aria-hidden="true"><path fill="currentColor" d="M858 654L701 567L691 585L690 592L709 647L712 651L749 670L628 737L441 631L441 702L628 808L701 765L801 711ZM616 509L606 514L597 523L591 536L592 557L598 568L610 578L579 665L677 665L647 579L663 560L666 550L664 532L655 518L643 510L631 507ZM627 230L316 403L317 763L589 926L629 947L936 766L937 697L627 876L382 729L382 436L494 372L627 301L754 370L852 427L793 460L628 369L442 470L441 561L549 624L564 584L558 552L504 519L504 510L628 442L782 529L795 534L937 454L938 405Z"/></svg><b><span style="--n:0">C</span><span style="--n:1">o</span><span style="--n:2">d</span><span style="--n:3">e</span><span style="--n:4">S</span><span style="--n:5">e</span><span style="--n:6">n</span><span style="--n:7">t</span><span style="--n:8">r</span><span style="--n:9">y</span></b><i></i><small>Watching public commits for leaked secrets</small></div></div>
 <nav><a class="brand" href="#overview"><svg class="mark" viewBox="316 230 622 717" aria-hidden="true"><path fill="currentColor" d="M858 654L701 567L691 585L690 592L709 647L712 651L749 670L628 737L441 631L441 702L628 808L701 765L801 711ZM616 509L606 514L597 523L591 536L592 557L598 568L610 578L579 665L677 665L647 579L663 560L666 550L664 532L655 518L643 510L631 507ZM627 230L316 403L317 763L589 926L629 947L936 766L937 697L627 876L382 729L382 436L494 372L627 301L754 370L852 427L793 460L628 369L442 470L441 561L549 624L564 584L558 552L504 519L504 510L628 442L782 529L795 534L937 454L938 405Z"/></svg>CodeSentry</a><div class="links"><a href="#overview">Overview</a><a href="#activity">Activity</a><a href="#how">Pipeline</a><a href="#lab">Pattern lab</a><a href="#protect">Protect</a><a href="#api">API</a><a href="#faq">FAQ</a><a href="#owner-portal">Owner portal</a></div><button id="cmd" type="button">Ctrl K</button><button id="motion" type="button">Pause motion</button></nav>
 <main>
-<header id="overview"><h1>We look for <button id="morph" type="button" aria-label="leaked secrets or credentials">leaked secrets</button> in public commits.</h1><p>An open-source Python project. A candidate is a potential exposure, not proof that a key works.</p><a class="repo-card" href="https://github.com/yeabsiragebre/CodeSentry" target="_blank" rel="noopener noreferrer" aria-label="Open the CodeSentry GitHub repository to star or contribute"><span class="repo-text"><b>Contribute to the open source and star the repo</b><small>github.com/yeabsiragebre/CodeSentry</small></span><span class="repo-star"><i aria-hidden="true">★</i>Star on GitHub <span aria-hidden="true">↗</span></span></a><div class="row"><span id="status" role="status">Loading…</span><button id="refresh" type="button">Refresh</button></div></header>
+<header id="overview"><h1>We look for <button id="morph" type="button" aria-label="leaked secrets or credentials">leaked secrets</button> in public commits.</h1><p>An open-source Python project. Local rules refine candidates before a separate disclosure gate; a candidate is not proof that a credential works.</p><a class="repo-card" href="https://github.com/yeabsiragebre/CodeSentry" target="_blank" rel="noopener noreferrer" aria-label="Open the CodeSentry GitHub repository to star or contribute"><span class="repo-text"><b>Contribute to the open source and star the repo</b><small>github.com/yeabsiragebre/CodeSentry</small></span><span class="repo-star"><i aria-hidden="true">★</i>Star on GitHub <span aria-hidden="true">↗</span></span></a><div class="row"><span id="status" role="status">Loading…</span><button id="refresh" type="button">Refresh</button></div></header>
 <p id="error" role="alert" hidden>Live numbers are unavailable. Anything shown may be old.</p>
 <dl id="stats"></dl>
 <section id="latest-scan" class="panel" aria-labelledby="latest-scan-title"><div class="head"><h2 id="latest-scan-title">Latest scan</h2><p id="latest-scan-status" role="status">Loading the latest persisted scan summary?</p></div><div id="latest-scan-metrics" class="cards"></div></section>
@@ -25,7 +25,25 @@
 <div class="pair"><section id="volume" class="panel "><div class="head"><h2>Feature explorer</h2><p>Each star is a part of CodeSentry. Select one to open its three sections.</p></div><canvas id="galaxy" tabindex="0" role="img" aria-label="Project features as dots in 3D. The list beside it works by keyboard."></canvas><p id="volume-total"></p></section>
 <section id="milestones" class="panel "><div class="head"><h2>Milestones</h2><p>Each total against its next milestone.</p></div><canvas id="rings" tabindex="0" role="img" aria-label="Milestone rings. Arrow keys rotate."></canvas><ul id="ring-legend"></ul></section>
 </div>
-<section id="how" class="panel "><div class="head"><h2>From commit to notice</h2><p>Select a stage to see what happens there.</p></div><canvas id="pipeline" tabindex="0" role="img" aria-label="Six-stage pipeline. Arrow keys rotate."></canvas><div id="step-buttons" class="row"></div><h3 id="step-title"></h3><p id="step-text" aria-live="polite"></p></section>
+<section id="how" class="panel">
+  <div class="head"><h2>From commit to notice</h2><p>Select a stage to see what happens there.</p></div>
+  <canvas id="pipeline" tabindex="0" role="img" aria-label="Six-stage pipeline. Arrow keys rotate."></canvas>
+  <div id="step-buttons" class="row"></div><h3 id="step-title"></h3><p id="step-text" aria-live="polite"></p>
+  <div class="refinery" aria-labelledby="refinery-title">
+    <div class="refinery-heading">
+      <span class="refinery-kicker">THE FINDING REFINERY <i aria-hidden="true"></i> LOCAL RULES V3</span>
+      <h3 id="refinery-title">A pattern match has more gates to clear.</h3>
+      <p>Each candidate is checked against surrounding code and deterministic local rules before it can qualify for automatic disclosure.</p>
+    </div>
+    <ol class="refinery-flow">
+      <li><span class="refinery-index">01</span><div><b>Patch signal</b><p>Inspect changed lines from an eligible public commit.</p></div></li>
+      <li><span class="refinery-index">02</span><div><b>Precision filters</b><p>Drop common non-secret references, empty values, AWS access-key identifiers, and Firebase web configuration keys.</p></div></li>
+      <li><span class="refinery-index">03</span><div><b>Local review</b><p>Return PASS, FAIL, UNSURE, or ERROR with a reason. Review makes no model or provider request.</p></div></li>
+      <li><span class="refinery-index">04</span><div><b>Disclosure gate</b><p>For automatic delivery, require a current PASS, verified provenance, an approved contact, and every configured policy check.</p></div></li>
+    </ol>
+    <p class="refinery-note"><span aria-hidden="true">●</span> PASS means credential-like evidence, not proof that a credential works. Raw values stay out of notices.</p>
+  </div>
+</section>
 <section id="owners" class="panel"><div class="head"><h2>What a repository owner can do</h2><p>Sign in with GitHub to work on repositories you own.</p></div><div class="cards"><div><b>1. Open a repository</b><span>It must be yours and already seen by CodeSentry.</span></div><div><b>2. Review findings</b><span>Filter by text, severity (high, medium, low) and status.</span></div><div><b>3. Check a key</b><span>Optional, per finding, after you confirm authority and the provider call.</span></div><div><b>4. Get the result</b><span>Optionally email it to your verified GitHub address, without the value.</span></div></div><h3>Finding statuses</h3><div class="cards"><div><b>New</b><span>Not yet reviewed.</span></div><div><b>Likely true positive</b><span>Looks real. This is not proof that it works.</span></div><div><b>False positive</b><span>Not an actual secret.</span></div><div><b>Resolved</b><span>Marked as dealt with.</span></div><div><b>Reopened</b><span>Needs attention again.</span></div></div></section>
 <section id="lab" class="panel "><div class="head"><h2>Pattern lab</h2><p>See how pattern matching and placeholder review work. These are simplified example rules, not the production scanner. Nothing is sent anywhere. Do not paste real secrets.</p></div><div class="two"><textarea id="lab-in" spellcheck="false" aria-label="Sample code">password = "FAKE-hunter2"
 db = "postgres://app:S3cretPass@db/main"

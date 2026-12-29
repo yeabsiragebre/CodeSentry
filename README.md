@@ -89,27 +89,46 @@ env:
 | Discovery | Searches GitHub commit messages using a versioned set of phrases and a UTC time window. |
 | Patch inspection | Fetches matching commit details and examines the returned added and removed patch regions. |
 | Candidate detection | Combines provider-shaped patterns, assignment/context signals, and generic secret checks. |
-| Placeholder review | Applies deterministic local rules for templates, masks, sequences, repeated text, and dummy markers. |
+| Precision and local review | Filters common non-secret references, then applies deterministic local rules for templates, masks, sequences, repeated text, and dummy markers. |
 | Review outcomes | Records `PASS`, `FAIL`, `UNSURE`, or an operational review error; `UNSURE` is left for people. |
-| Persistence | The scanner writes to persistent local SQLite. Completed or partial runs are batch-published to Neon/PostgreSQL, which is the shared dashboard and owner-portal store. |
+| Persistence | Local development defaults to SQLite. The current GitHub Actions workflow writes directly to Neon/PostgreSQL; an optional durable SQLite worker can publish completed or partial runs in retryable batches. |
 | Reporting | Shows run summaries and coverage; exports can be configured and should be treated as private. |
-| Disclosure | Supports contact discovery, drafts, human review, and SMTP delivery. Email and automatic policy delivery are enabled by default; automatic sends remain limited to eligible local-review `PASS` findings. |
+| Disclosure | Resolves published security contacts, checks provenance and policy, deduplicates notices, and records SMTP outcomes. The current Actions workflow enables email and automatic delivery; a current local-review `PASS` and every eligibility gate are still required. A deployment can require human approval. |
 | Owner portal | Provides authenticated repository and finding views plus separately confirmed owner-authorized provider checks. |
 | Public dashboard | Live at [codesentryproject.vercel.app](https://codesentryproject.vercel.app). FastAPI serves coarse aggregate counts and the current frontend. |
 
 The project also contains a **separate recent-repository discovery mode** (`scripts/scan_recent.py`). It is not the primary commit-message search and does not silently replace it.
 
+## Architecture at a glance
+
+The hosted system has two runtimes: GitHub Actions runs the long scan and its post-scan work; Vercel serves the dashboard and API. Both use Neon in the current hosted configuration. Local development defaults to SQLite. An optional SQLite-to-Neon worker mode is also supported when its SQLite file is on durable storage.
+
+<p align="center">
+  <img src="docs/images/codesentry-architecture.svg" alt="CodeSentry architecture: run control, commit search and patch inspection, candidate refinement, storage modes, and dashboard, owner, and disclosure paths" width="100%">
+</p>
+
+| Runtime | Scan and review storage | Shared dashboard storage | Notes |
+|---|---|---|---|
+| Local development | SQLite | SQLite, unless PostgreSQL is configured | `python main.py scan` and `python main.py serve` can share the local database. |
+| Current GitHub Actions workflow | Neon PostgreSQL, direct writes | Neon PostgreSQL | The hosted job sets `CODESENTRY_SCAN_STORAGE_MODE=postgres` and uses a PostgreSQL advisory lock. |
+| Optional persistent worker | Durable SQLite | Neon PostgreSQL | `CODESENTRY_SCAN_STORAGE_MODE=sqlite` batches and retries publication. The SQLite file must be on durable worker storage. |
+| Vercel web/API | Reads PostgreSQL | Neon PostgreSQL | Vercel Functions do not hold scan state on their temporary filesystem. |
+
+The direct PostgreSQL path is the one configured in `.github/workflows/codesentry-scan.yml` today. The SQLite hybrid path remains available for a persistent worker deployment; it is not the current GitHub-hosted Actions path.
+
 ## How it works
 
 ```mermaid
 flowchart LR
-    A[GitHub commit search] --> B[Fetch patches]
-    B --> C[Detect candidates]
-    C --> D[Local review<br/>PASS · FAIL · UNSURE]
-    D --> E[(SQLite / Neon)]
-    E --> F[Public dashboard<br/>aggregates only]
-    E --> G[Owner portal<br/>masked findings]
-    E --> H[Responsible disclosure]
+    A[Search public commit messages] --> B[Fetch returned patches]
+    B --> C[Extract credential-shaped candidates]
+    C --> D[Precision filters]
+    D --> E[Local review<br/>PASS · FAIL · UNSURE · ERROR]
+    E --> F[(Configured store<br/>SQLite locally · Neon hosted)]
+    F --> G[Public API<br/>coarsened aggregates]
+    F --> H[Owner portal<br/>authenticated · masked]
+    E --> I[Disclosure gate<br/>current PASS + provenance + policy]
+    I --> J[Published security contact → SMTP]
 ```
 
 ### Review outcomes
@@ -118,12 +137,18 @@ Candidate extraction and candidate review are distinct stages. Provider-format m
 
 | Outcome | Meaning | Disclosure consequence |
 |---|---|---|
-| `PASS` | Current deterministic rules found enough credential-like evidence to retain the candidate. | Does not prove validity. Human approval and other delivery policy still apply. |
+| `PASS` | Current deterministic rules found enough credential-like evidence to retain the candidate. | Does not prove validity. Automatic delivery also requires current review, valid provenance, an approved contact route, and all repository policy checks. A deployment can require human approval. |
 | `FAIL` | Evidence identifies a template, mask, known dummy marker, repeated filler, sequence, or comparable non-credential pattern. | Not eligible for automatic disclosure. |
 | `UNSURE` | Rules cannot safely decide. | Keep for human review; do not treat as an automatic-send pass. |
 | `ERROR` | Review could not finish or persist a decision. | Operational failure; never treat as a pass. |
 
-The local rules inspect template/mask markers, repetition, sequences and keyboard patterns, dummy words, and suspicious dummy text joined to a realistic-looking token edge. A short common word or character run inside an otherwise opaque value is not enough by itself to reject a candidate. The current scan path is deterministic and offline: historical AI-review documents describe earlier experiments, not a live model call on each scan. Synthetic corpora are useful regression fixtures but are not proof of real-world accuracy.
+The current local rules inspect template/mask markers, repetition, sequences and keyboard patterns, dummy words, and suspicious dummy text joined to a realistic-looking token edge. The precision gate also excludes common source references such as environment-variable lookups and URLs, empty values, AWS access-key identifiers without their secret key, and Google API keys in clearly identified Firebase web configuration. A short common word or character run inside an otherwise opaque value is not enough by itself to reject a candidate. Rules are deterministic and offline; historical AI-review documents describe earlier experiments, not a live model call on each scan. Synthetic corpora are useful regression fixtures but are not proof of real-world accuracy.
+
+<p align="center">
+  <img src="docs/images/finding-refinery.svg" alt="Four-stage finding refinery: patch signal, precision filters, versioned local review, and a separate disclosure eligibility gate" width="100%">
+</p>
+
+Automatic disclosure uses the current local-review rules version. Old `PASS` records do not carry forward when the rules change, and an already queued automatic draft must still pass the current-version gate before it can be sent. `FAIL`, `UNSURE`, and review errors are not automatic-send approvals. A provider-shaped value is never tested during public scanning.
 
 <details>
 <summary><b>Full architecture and component map</b></summary>
@@ -144,21 +169,21 @@ flowchart TB
         GH -->|search results and commit patches| Detect --> Review
     end
 
-    subgraph Data[Worker scan storage]
-        Local[(Persistent worker SQLite<br/>runs · page ledger · commits<br/>findings · local reviews)]
-        Reports[Masked summaries and optional exports]
-        Review --> Local
-        Plan --> Local
+    subgraph Data[Configured scan store]
+        Local[(Local SQLite<br/>default for development)]
+        Neon[(Neon PostgreSQL<br/>current hosted Actions path)]
+        WorkerDB[(Optional durable worker SQLite)]
+        Publisher[Retryable batch publisher]
+        Review -->|local default| Local
+        Plan -->|local default| Local
+        Review -->|hosted direct mode| Neon
+        Plan -->|hosted direct mode| Neon
+        Review -->|optional hybrid mode| WorkerDB
+        Plan -->|optional hybrid mode| WorkerDB
+        WorkerDB --> Publisher -->|finished or partial runs| Neon
     end
 
-    subgraph Shared[Dashboard and owner storage]
-        Neon[(Neon PostgreSQL<br/>published runs · findings<br/>delivery history · owner actions)]
-        Publisher[Retryable batched publisher]
-        Local --> Publisher --> Neon
-        Neon --> Reports
-    end
-
-    subgraph Web[FastAPI and frontend prototype]
+    subgraph Web[Vercel FastAPI web application]
         PublicAPI[Public aggregate API<br/>coarsened counts]
         PublicUI[Public dashboard]
         OAuth[GitHub OAuth session]
@@ -171,14 +196,20 @@ flowchart TB
 
     subgraph Notice[Optional responsible disclosure]
         Contacts[SECURITY.md / security.txt<br/>plus permitted public profile fallback]
-        Human[Human review and approval]
+        Gate[Current PASS · provenance<br/>contact · policy · dedupe · cooldown]
+        Human[Human approval when configured]
         SMTP[SMTP submission]
-        Local --> Contacts --> Human --> SMTP
+        Local --> Gate
+        Neon --> Gate
+        Contacts --> Gate
+        Gate -->|if approval is configured| Human --> SMTP
+        Gate -->|otherwise, when eligible| SMTP
         SMTP --> Local
+        SMTP --> Neon
     end
 ```
 
-The scheduler is a **persistent process**, not a long-running Vercel Function. `python main.py schedule` runs one scan cycle, completes disclosure and email work against the persistent SQLite store, publishes the finished or partial run and delivery history to Neon, waits, and starts another cycle. Run one scanner worker instance under a supervisor and mount a persistent volume at `CODESENTRY_SCAN_DB_PATH`. SQLite handles scan-time and post-scan writes; Neon is the shared dashboard and owner-portal store. The worker hydrates scan and disclosure state from Neon before scanning and retries pending publications before starting the next cycle. PostgreSQL advisory locks coordinate scanner instances across hosts. Hybrid mode uses `data/CodeSentry-worker.db` by default, leaving any earlier standalone `data/CodeSentry.db` history intact; the worker cache must be hydrated from Neon before it is used.
+The local scheduler is a **persistent process**, not a long-running Vercel Function. `python main.py schedule` runs one scan cycle, completes enabled post-scan work, waits, and starts another cycle. Its default local database is SQLite. The hosted scheduler is the GitHub Actions workflow: it runs one bounded scan, persists scan and disclosure work to Neon PostgreSQL, waits 30 minutes after the cycle, and dispatches the next job only when a run ID was persisted. A concurrency group prevents overlapping workflow chains. Vercel serves the web/API and reads the same Neon database; it does not run the long scanner. If you deploy the optional SQLite hybrid worker, mount durable storage at `CODESENTRY_SCAN_DB_PATH`; the worker hydrates state from Neon and publishes finished or partial results in retryable batches.
 
 #### Component map
 
@@ -213,9 +244,9 @@ sequenceDiagram
     participant W as Shared workers
     participant G as GitHub API
     participant D as Detector and local reviewer
-    participant DB as Persistent worker SQLite
+    participant DB as Configured scan store
     participant N as Neon PostgreSQL
-    participant B as Batched publisher
+    participant B as Optional hybrid publisher
     participant P as Post-scan stages
 
     S->>R: Start a bounded scan window
@@ -233,10 +264,12 @@ sequenceDiagram
     end
     R->>DB: Persist final status, stop reason, and summary
     R-->>S: Return run ID and exit state
-    S->>P: Run enabled post-scan and email stages on SQLite
+    S->>P: Run enabled post-scan and email stages on the configured store
     P->>DB: Record drafts and delivery outcomes
-    S->>B: Publish scan and delivery history
-    B->>N: Batch upsert finished run and disclosures
+    opt CODESENTRY_SCAN_STORAGE_MODE=sqlite
+        S->>B: Publish scan and delivery history
+        B->>N: Batch upsert finished run and disclosures
+    end
 ```
 
 #### Worker and search defaults
@@ -250,7 +283,7 @@ sequenceDiagram
 | Initial time-slice size | 540 minutes (`CODESENTRY_SCAN_SLICE_MINUTES`). |
 | One-shot wall-clock cap | 7,200 seconds / 2 hours (`CODESENTRY_SCAN_MAX_SECONDS`). |
 | Unique commit cap | Disabled by default (`CODESENTRY_SCAN_MAX_COMMITS=0`). |
-| Scheduled scan cap | 10,800 seconds / 3 hours per scan. |
+| Hosted scan cap | 10,800 seconds / 3 hours per GitHub Actions scan job. |
 | Schedule delay | 1,800 seconds / 30 minutes after scan and post-scan work finish. |
 | Window overlap | 15 minutes, with a 4-hour maximum lookback cap. |
 | Rate limits | Headers and account state are tracked; rotation does not bypass search-resource or secondary limits. |
@@ -466,7 +499,9 @@ The hosted platform is at
 the Vercel project/domain, platform environment variables and GitHub OAuth
 callback URL, then complete a staging run.
 
-For your own deployment, the web app and scan workflow both need platform configuration and a staging verification. The web/API process uses Neon when `DATABASE_URL` is configured. GitHub Actions runs each scan with temporary SQLite storage and batch-publishes finished or partial runs to Neon. Vercel Functions must not hold the scanner SQLite file: their writable filesystem is temporary and isolated per instance. PostgreSQL migrations are fail-closed: a database with unknown application tables is not adopted automatically.
+For your own deployment, the web app and scan workflow both need platform configuration and a staging verification. The current GitHub Actions job uses the `postgres` scan-storage mode, so scan, review, and delivery records are written to Neon during the run. The Vercel web/API process reads that shared PostgreSQL database. The workflow runner is disposable, but it does not depend on a local SQLite file for scan state. Vercel Functions must not hold the scanner SQLite file: their writable filesystem is temporary and isolated per instance. PostgreSQL migrations are fail-closed: a database with unknown application tables is not adopted automatically.
+
+The alternative `sqlite` scan-storage mode is intended for a persistent worker with durable disk. In that mode, the worker scans and completes local post-scan work in SQLite, then publishes finished or partial run data to Neon in retryable batches. Do not enable that mode on an ephemeral runner unless you also provide durable SQLite storage and preserve the worker's hydration/publication lifecycle.
 
 <details>
 <summary><b>Move local scan history to Neon</b></summary>
@@ -542,6 +577,7 @@ Read [scan efficiency](docs/SCAN_EFFICIENCY.md), [remote scheduling](docs/REMOTE
 │   └── v8/              # FastAPI application and route modules
 ├── data/                # Local databases and evaluations; keep private
 ├── docs/                # Current guides and historical implementation records
+│   └── images/          # README architecture and finding-refinery diagrams
 ├── scripts/             # Supported CLIs and engineering tools
 ├── tests/               # Mocked tests and synthetic fixtures
 ├── main.py              # scan, schedule, serve, health, and config commands

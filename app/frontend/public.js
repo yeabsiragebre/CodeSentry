@@ -30,10 +30,10 @@
   const pipeline = [
     ['Search', 'Search the selected time window for configured credential-related commit-message phrases. GitHub search can return incomplete or indexed results.'],
     ['Fetch', 'Fetch matching commit details and patches. Missing, deleted, or inaccessible commit details are skipped and recorded in coverage.'],
-    ['Detect', 'Extract candidate values from changed lines, apply provider patterns and generic secret checks, then store masked evidence.'],
-    ['Review', 'Apply deterministic local placeholder and shape rules. A candidate is not proof that a credential is genuine or active.'],
+    ['Detect', 'Extract candidate values from changed lines, apply provider patterns and generic secret checks, then filter common non-secret references and known public identifiers.'],
+    ['Review', 'Versioned local rules return PASS, FAIL, UNSURE, or ERROR. The review is offline, and a PASS is not proof that a credential works.'],
     ['Protect', 'Keep raw credential material out of browser views, routine logs, reports, and disclosure messages.'],
-    ['Notify', 'Create disclosure work only when configured contact and policy rules permit it. Owner-authorized provider checks require a separate confirmation.'],
+    ['Notify', 'A current PASS must also clear provenance, published-contact, deduplication, and policy gates. Owner-authorized provider checks require separate confirmation.'],
   ];
   const snippets = [
     ['Python', 'import os\napi_key = os.environ["SERVICE_API_KEY"]'],
