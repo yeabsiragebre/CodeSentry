@@ -283,5 +283,7 @@ body[data-paused="1"] .repo-card{animation-play-state:paused}
 .scene-note{margin:.65rem 0;color:var(--muted);font-size:.84rem;line-height:1.5}
 #galaxy{touch-action:none}
 #lab-scanner{height:300px;touch-action:pan-y}
+#lab-scanner + .hint{max-width:58rem;margin:.55rem auto;color:var(--text);font-size:.88rem}
+#lab-scanner-status{max-width:58rem;margin:.65rem auto 1rem;padding:.75rem 1rem;border:1px solid var(--line);border-left:3px solid var(--cyan);border-radius:12px;background:color-mix(in srgb,var(--cyan) 7%,var(--card));color:var(--text);font-size:.9rem;text-align:center}
 #coverage-note{padding:.65rem .8rem;border-left:2px solid var(--cyan);background:color-mix(in srgb,var(--cyan) 6%,transparent);border-radius:0 10px 10px 0}
 @media(max-width:850px){#lab-scanner{height:250px}}

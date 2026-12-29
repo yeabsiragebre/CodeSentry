@@ -40,6 +40,7 @@ function view(id, dist, phi, build, onPick) {
   try { R = new T.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); } catch { cv.replaceWith(Object.assign(document.createElement('p'), { textContent: '3D is not supported in this browser.' })); return; }
   R.setPixelRatio(Math.min(Math.max(devicePixelRatio, 1.5), 2)); R.toneMapping = T.ACESFilmicToneMapping; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; if (id === 'galaxy') R.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   const calm = id === 'galaxy' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const defaultZoom = id === 'lab-scanner' ? 0.45 : 1;
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(34, 1, 0.1, 200), root = new T.Group(), ray = new T.Raycaster(), studio = new T.Scene();
   studio.background = new T.Color(0x14161a); [[12, 3, 0, 10, 3, 3], [2, 12, -10, 2, 3, 5], [2, 10, 10, 2, -2, 3], [10, 0.7, 0, -3, 10, 2], [0.6, 12, 5, 4, 9, 4]].forEach(([w, h, x, y, z, k]) => mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(k, k, k), side: T.DoubleSide }), studio, x, y, z).lookAt(0, 0, 0));
   scene.environment = new T.PMREMGenerator(R).fromScene(studio, 0.02).texture;
@@ -50,12 +51,12 @@ function view(id, dist, phi, build, onPick) {
   for (let i = 0; i < 4; i++) { c.beginPath(); c.arc(64, 64, 52, i * TAU / 4 + 0.25, i * TAU / 4 + 1.25); c.stroke(); }
   const aim = new T.Sprite(new T.SpriteMaterial({ map: new T.CanvasTexture(rc), transparent: true, depthTest: false })); aim.visible = false;
   scene.add(root, key, rim, aim, new T.HemisphereLight(0xffffff, 0x0c1012, 0.6));
-  let theta = 0, p = phi, vel = 0, drag = null, moved = 0, seen = false, t = 0, intro = 0, anim, hot, size = '', zoom = 1, zt = 1, goal = null, burst = 0, over = 0;
+  let theta = 0, p = phi, vel = 0, drag = null, moved = 0, seen = false, t = 0, intro = 0, anim, hot, size = '', zoom = defaultZoom, zt = defaultZoom, goal = null, burst = 0, over = 0;
   const tip = $('tip'), v = { dirty: true }, look = V(0, 0, 0), want = V(0, 0, 0), mouse = new T.Vector2(), touchPoints = new Map();
   let pinchStart = 0, pinchZoom = 1, touchGestureMoved = false;
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const aimAt = (e) => { const b = cv.getBoundingClientRect(); mouse.set((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2); ray.setFromCamera(mouse, cam); return ray.intersectObjects(root.children, true).find((h) => h.object.userData.tip && h.object.parent.visible)?.object; };
-  const reset = () => { theta = vel = 0; p = phi; zt = 1; goal = null; v.dirty = true; };
+  const reset = () => { theta = vel = 0; p = phi; zt = defaultZoom; goal = null; v.dirty = true; };
   const cur = { look: V(0, 0, 0), az: 0, el: phi, d: dist, k: 0 }, from = { look: V(0, 0, 0), az: 0, el: phi, d: dist }, to = V(0, 0, 0);
   let last = null, t0 = -1e9, settle = 0;
   const turnTo = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -106,7 +107,7 @@ function view(id, dist, phi, build, onPick) {
       touchGestureMoved = false;
     }
     const o = aimAt(e); drag = null; if (moved > (e.pointerType === 'touch' && id === 'galaxy' ? 14 : 6)) return; burst = 1;
-    if (!o) { goal = null; zt = 1; return; }
+    if (!o) { goal = null; zt = defaultZoom; return; }
     if (!o.userData.noFocus) { goal = o; zt = 0.62; }
     if (onPick && o.userData.key !== undefined) onPick(o.userData.key);
   };
@@ -433,7 +434,7 @@ $('galaxy')?.addEventListener('dblclick', () => { if (performance.now() - picked
 $('galaxy')?.addEventListener('keydown', (e) => { if (e.key === 'Escape') overview(); });
 
 /* Pattern lab: synthetic evidence through local-review gates */
-view('lab-scanner', 15, 0.34, (root) => {
+view('lab-scanner', 15, 0.34, (root, cv) => {
   const ink = new T.MeshBasicMaterial({ color: LIGHT ? 0x101522 : 0x080b0c });
   const rim = new T.MeshBasicMaterial({ color: LIGHT ? 0x596889 : 0x374047, metalness: 0.82, roughness: 0.22 });
   const codeCanvas = document.createElement('canvas'); codeCanvas.width = 1024; codeCanvas.height = 512;
@@ -478,7 +479,16 @@ view('lab-scanner', 15, 0.34, (root) => {
   });
   const packetGeo = new T.OctahedronGeometry(0.085), packets = [0, 1, 2].map((i) => mesh(packetGeo, lit(CYAN), root));
   const badge = text('ILLUSTRATIVE OUTCOMES · NOT A LIVE VERDICT', 27, LIGHT ? '#22283a' : '#dfe8d0'); badge.scale.set(5.6, 0.52, 1); badge.position.set(0.3, -1.82, 0); root.add(badge);
+  const halfView = 15 * defaultZoom * Math.tan(34 * Math.PI / 360);
+  let layoutScale = 0;
+  const fitScene = () => {
+    const aspect = Math.max(1, cv.clientWidth / Math.max(1, cv.clientHeight));
+    const scale = Math.min(1, halfView * 2 * aspect * 0.9 / 12.2, halfView * 2 * 0.9 / 3.9);
+    if (Math.abs(scale - layoutScale) > 0.005) { root.scale.setScalar(scale); layoutScale = scale; }
+  };
+  fitScene();
   return (t, paused) => {
+    fitScene();
     lens.rotation.z = paused ? 0 : Math.sin(t * 0.34) * 0.06; lensRing.material.opacity = 0.75 + Math.sin(t * 1.1) * 0.15;
     gates.forEach(({ arch, core }, i) => { arch.rotation.z = paused ? 0 : t * (i % 2 ? -0.18 : 0.18); core.scale.setScalar(1 + (paused ? 0 : Math.sin(t * 1.3 + i) * 0.12)); });
     packets.forEach((packet, i) => { packet.position.copy(path.getPoint((t * 0.11 + i / packets.length) % 1)); packet.rotation.set(t * (i + 1), t * 0.8, t * 0.45); });
