@@ -364,15 +364,10 @@ def local_decision(value: str, family: str) -> tuple[str, str] | None:
         return "FAIL", "identifier_shape"
     # Strong provider format plus opaque payload is sufficient to call shape PASS.
     family_prefixes = FAMILY_PREFIXES.get(family, ())
-    if (
-        family == "aws"
-        and len(value) == 16
-        and value.startswith("AKIA")
-        and value.isascii()
-        and value.isalnum()
-        and value.upper() == value
-    ):
-        return "PASS", "provider_shape"
+    if family == "aws" and re.fullmatch(r"(?:AKIA|ASIA)[0-9A-Z]{16}", value):
+        return "FAIL", "non_secret_identifier"
+    if family == "aws":
+        family_prefixes = ()
     if (
         family_prefixes
         and any(value.startswith(p) for p in family_prefixes)

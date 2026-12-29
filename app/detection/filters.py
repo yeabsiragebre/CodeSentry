@@ -17,8 +17,7 @@ _ALPHABET_DIGIT_PLACEHOLDER = re.compile(
 _NON_SECRET_FIELD_SUFFIX = re.compile(
     r"(?i)(?:^|[_-])(?:uri|url|endpoint|identifier|id|name|type|field)$"
 )
-_AWS_ACCESS_KEY_ID_NAME = re.compile(r"(?i)^aws[_-]?access[_-]?key[_-]?id$")
-_AWS_ACCESS_KEY_ID_VALUE = re.compile(r"(?i)^AKIA[0-9A-Z]{16}$")
+_AWS_ACCESS_KEY_ID_VALUE = re.compile(r"(?i)^(?:AKIA|ASIA)[0-9A-Z]{16}$")
 _NON_SECRET_REFERENCE_VALUE = re.compile(
     r"(?i)^(?:https?://|ftp://|urn:|os\.(?:getenv|environ)|process\.env|\$env:|"
     r"(?:none|null|undefined|not[_ -]?set|onecli-managed))"
@@ -317,14 +316,18 @@ def is_non_secret_reference(candidate: Candidate) -> tuple[bool, str]:
     """Reject URL/identifier fields and environment references as secret values."""
     name = (candidate.variable_name or "").strip()
     value = candidate.value.strip().strip("\"'`")
-    is_aws_access_key_id = _AWS_ACCESS_KEY_ID_NAME.fullmatch(
-        name
-    ) and _AWS_ACCESS_KEY_ID_VALUE.fullmatch(value)
-    if name and _NON_SECRET_FIELD_SUFFIX.search(name) and not is_aws_access_key_id:
+    if is_aws_access_key_id_value(value):
+        return True, "Value is an AWS access key identifier, not a secret access key"
+    if name and _NON_SECRET_FIELD_SUFFIX.search(name):
         return True, "Field name identifies a URL, URI, endpoint, or identifier"
     if _NON_SECRET_REFERENCE_VALUE.match(value):
         return True, "Value is a URL, environment reference, or unset sentinel"
     return False, ""
+
+
+def is_aws_access_key_id_value(value: str) -> bool:
+    """Return whether value is an AWS access-key identifier without its secret key."""
+    return bool(_AWS_ACCESS_KEY_ID_VALUE.fullmatch(value.strip().strip("\"'`")))
 
 
 def is_known_test_value(candidate: Candidate) -> tuple[bool, str]:

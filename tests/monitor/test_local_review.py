@@ -75,7 +75,7 @@ def test_provider_lookalikes_do_not_pass_the_disclosure_review():
     )
 
 
-def test_opaque_values_hashes_and_url_references_remain_unsure():
+def test_opaque_values_and_hashes_remain_unsure():
     assert (
         classify_candidate(candidate("xY9mQ2vB7nK4pL8sR1tW6cD3fG0hJ5aZ", name="CONFIG_VALUE"))[0]
         == "UNSURE"
@@ -91,10 +91,65 @@ def test_opaque_values_hashes_and_url_references_remain_unsure():
         "UNSURE",
         "ambiguous_identifier_shape",
     )
-    assert (
-        classify_candidate(candidate("https://example.invalid/token", name="API_URL"))[0]
-        == "UNSURE"
+    assert classify_candidate(candidate("https://example.invalid/token", name="API_URL")) == (
+        "FAIL",
+        "not_credential_like",
     )
+
+
+def test_aws_access_key_identifiers_and_environment_expressions_fail_review():
+    aws_identifier = candidate("AKIA7M2Q9X4P6R8S1T3V", name="AWS_ACCESS_KEY_ID")
+    environment_expression = candidate(
+        'os.getenv("GROQ_API_KEY")',
+        name="groq_api_key",
+        context='groq_api_key = os.getenv("GROQ_API_KEY")',
+    )
+
+    assert classify_candidate(aws_identifier) == ("FAIL", "not_credential_like")
+    assert classify_candidate(environment_expression) == ("FAIL", "not_credential_like")
+
+
+def test_reported_code_examples_cannot_pass_automatic_review():
+    examples = (
+        candidate("60", name="PERSISTENCE_THRESHOLD", context="PERSISTENCE_THRESHOLD = 60"),
+        candidate(
+            'os.getenv("GROQ_API_KEY")',
+            name="groq_api_key",
+            context='groq_api_key = os.getenv("GROQ_API_KEY")',
+        ),
+        candidate("", name="GEMINI_API_KEY", context="GEMINI_API_KEY = "),
+        candidate(
+            'os.getenv("YOUTUBE_API_KEY")',
+            name="api_key",
+            context='api_key = os.getenv("YOUTUBE_API_KEY")',
+        ),
+        candidate(
+            "https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&key=",
+            name="YOUTUBE_API_URL",
+            context='YOUTUBE_API_URL = "https://www.googleapis.com/youtube/v3/playlistItems?part=contentDetails&key="',
+        ),
+        candidate(
+            "AKIARSU7KQTGUJFDEDQU",
+            name="AWS_ACCESS_KEY_ID",
+            context='AWS_ACCESS_KEY_ID = "AKIARSU7KQTGUJFDEDQU"',
+        ),
+    )
+    assert all(classify_candidate(item)[0] != "PASS" for item in examples)
+
+
+def test_firebase_web_config_key_cannot_pass_automatic_review():
+    value = "AIzaA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r"
+    context = "\n".join(
+        (
+            "const firebaseConfig = {",
+            '  apiKey: "[REDACTED]",',
+            '  authDomain: "sample.firebaseapp.com",',
+            '  projectId: "sample-project",',
+            '  storageBucket: "sample.appspot.com",',
+            "};",
+        )
+    )
+    assert classify_candidate(candidate(value, name="apiKey", context=context))[0] != "PASS"
 
 
 def test_local_review_persists_only_outcomes_and_keyed_fingerprint(monkeypatch):

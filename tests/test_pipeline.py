@@ -50,8 +50,8 @@ STRIPE_SECRET_KEY = "{stripe_secret_key()}"
         assert stripe_result.score.level in [SuspicionLevel.MEDIUM, SuspicionLevel.HIGH]
         assert stripe_result.score.score >= 30
 
-    def test_aws_access_key_with_context(self):
-        """Test AWS access key with credential context."""
+    def test_aws_secret_access_key_with_context(self):
+        """Test that an AWS secret key survives while its ID is not a secret."""
         content = """
 import boto3
 
@@ -69,15 +69,15 @@ client = boto3.client(
         # Should extract multiple candidates
         assert len(results) >= 2
 
-        # Find AWS access key
-        aws_key_result = next((r for r in results if "AKIA" in r.candidate.value), None)
-        assert aws_key_result is not None
-        assert aws_key_result.survived_filtering
-        assert aws_key_result.score is not None
-
-        # AWS pattern should be detected
-        if aws_key_result.features:
-            assert aws_key_result.features.provider_features.has_provider_match
+        aws_identifier = next((r for r in results if "AKIA" in r.candidate.value), None)
+        aws_secret = next(
+            (r for r in results if r.candidate.variable_name == "AWS_SECRET_ACCESS_KEY"), None
+        )
+        assert aws_identifier is not None
+        assert not aws_identifier.survived_filtering
+        assert aws_secret is not None
+        assert aws_secret.survived_filtering
+        assert aws_secret.score is not None
 
 
 # ============================================================================

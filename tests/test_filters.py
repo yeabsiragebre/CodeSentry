@@ -7,8 +7,6 @@ false positives from candidate extraction results.
 import sys
 from pathlib import Path
 
-import pytest
-
 from tests.support.synthetic_credentials import slack_bot_token, stripe_secret_key
 
 # Add project root to path for imports
@@ -464,19 +462,16 @@ class TestLegitimateValues:
             result = prefilter_candidate(candidate)
             assert result.accepted, f"Wrongly rejected legitimate value: {value}"
 
-    def test_aws_style_keys_accepted(self):
-        """Test that AWS-style keys are accepted."""
-        aws_keys = [
-            "AKIA7M2Q9X4P6R8S1T3V",
-            "mK8vQ2sN7xP4cR9aB6dF3gH5jL1wZ8tY2uV6pQ9",
-        ]
-        for value in aws_keys:
-            candidate = make_test_candidate(value)
-            result = prefilter_candidate(candidate)
-            # Note: The second one contains "EXAMPLE" which might trigger doc filter
-            # but should still be diverse enough to pass
-            if not result.accepted and "EXAMPLE" not in value:
-                pytest.fail(f"Wrongly rejected AWS key: {value}")
+    def test_aws_identifier_rejected_but_secret_value_accepted(self):
+        """Reject an AWS access-key ID alone while retaining secret-key values."""
+        identifier = prefilter_candidate(make_test_candidate("AKIA7M2Q9X4P6R8S1T3V"))
+        secret_value = prefilter_candidate(
+            make_test_candidate("mK8vQ2sN7xP4cR9aB6dF3gH5jL1wZ8tY2uV6pQ9")
+        )
+
+        assert not identifier.accepted
+        assert identifier.rejected_by == "non_secret_reference"
+        assert secret_value.accepted
 
     def test_github_tokens_accepted(self):
         """Test that GitHub-style tokens are accepted."""

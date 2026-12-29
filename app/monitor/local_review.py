@@ -18,7 +18,7 @@ from app.detection.filters import is_non_secret_reference, is_placeholder_value
 from app.detection.models import Candidate, ExtractionMethod
 from app.monitor.precision import classify_public_candidate
 
-LOCAL_REVIEW_RULES_VERSION = "codesentry-local-review-v2"
+LOCAL_REVIEW_RULES_VERSION = "codesentry-local-review-v3"
 
 
 @dataclass(frozen=True)
@@ -85,7 +85,7 @@ def classify_candidate(item: ReviewCandidate) -> tuple[str, str]:
 
     candidate = _candidate_model(item)
     if is_non_secret_reference(candidate)[0]:
-        return "UNSURE", "not_credential_like"
+        return "FAIL", "not_credential_like"
 
     # Reject dummy construction only when the pattern is explicit. A single
     # incidental word inside a long opaque value is deliberately insufficient.

@@ -6,6 +6,7 @@ import pytest
 
 from app.disclosure.email_sender import SendResult
 from app.disclosure.service import (
+    AUTO_POLICY_PENDING,
     _draft_text,
     deliver_approved_draft,
     get_draft,
@@ -274,6 +275,55 @@ def test_automatic_queue_requires_current_local_pass(disclosure_db, monkeypatch,
     monkeypatch.setenv("CODESENTRY_LOCAL_REVIEW_ENABLED", "true")
 
     assert queue_eligible_drafts(conn, automatic=True, run_id=run_id)["created"] == []
+
+
+def test_automatic_queue_rejects_pass_from_previous_review_rules(disclosure_db, monkeypatch):
+    conn, finding_id = disclosure_db
+    run_id = conn.execute(
+        "SELECT first_seen_run FROM findings WHERE finding_id=?", (finding_id,)
+    ).fetchone()[0]
+    conn.execute(
+        "INSERT INTO local_finding_reviews "
+        "(run_id,finding_id,decision,reason_code,rules_version,reviewed_at) "
+        "VALUES (?,?, 'PASS','provider_shape','codesentry-local-review-v2',"
+        "'2026-12-13T00:00:00Z')",
+        (run_id, finding_id),
+    )
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_HUMAN_APPROVAL_REQUIRED", "false")
+    monkeypatch.setenv("CODESENTRY_LOCAL_REVIEW_ENABLED", "true")
+
+    assert queue_eligible_drafts(conn, automatic=True, run_id=run_id)["created"] == []
+
+
+def test_automatic_worker_does_not_send_an_existing_draft_with_stale_pass(
+    disclosure_db, monkeypatch
+):
+    conn, finding_id = disclosure_db
+    run_id = conn.execute(
+        "SELECT first_seen_run FROM findings WHERE finding_id=?", (finding_id,)
+    ).fetchone()[0]
+    draft_id = queue_eligible_drafts(conn)["created"][0]
+    conn.execute(
+        "UPDATE disclosure_drafts SET reviewer=?, rationale=? WHERE draft_id=?",
+        (AUTO_POLICY_PENDING, "Pending automatic policy checks.", draft_id),
+    )
+    conn.execute(
+        "INSERT INTO local_finding_reviews "
+        "(run_id,finding_id,decision,reason_code,rules_version,reviewed_at) "
+        "VALUES (?,?, 'PASS','provider_shape','codesentry-local-review-v2',"
+        "'2026-12-13T00:00:00Z')",
+        (run_id, finding_id),
+    )
+    conn.commit()
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_HUMAN_APPROVAL_REQUIRED", "false")
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_EMAIL_ENABLED", "true")
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_AUTO_SEND_ENABLED", "true")
+    monkeypatch.setenv("CODESENTRY_DISCLOSURE_CONTACT_EMAIL", "codesentry@example.org")
+
+    result = process_automatic_disclosures(conn, object(), limit=1, run_id=run_id)
+
+    assert result["submitted"] == 0
+    assert list_delivery_attempts(conn, draft_id) == []
 
 
 def test_project_contact_is_included_without_becoming_a_recipient(disclosure_db):
