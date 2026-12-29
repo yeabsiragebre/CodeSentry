@@ -210,7 +210,6 @@
       }
       if (event.key === 'Escape') byId('palette')?.close();
     });
-    byId('cmd')?.addEventListener('click', () => byId('palette')?.showModal());
     byId('palette')?.querySelectorAll('a').forEach((link) => link.addEventListener('click', () => byId('palette').close()));
     byId('refresh')?.addEventListener('click', refreshPublic);
     byId('palette')?.addEventListener('click', (event) => { if (event.target === byId('palette')) byId('palette').close(); });
