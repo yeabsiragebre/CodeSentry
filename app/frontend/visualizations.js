@@ -153,7 +153,7 @@ view('skyline', 22, 0.24, (root, cv) => {
 /* Explorer: stars orbiting a black hole */
 const CATS = ['Discovery', 'Detection', 'Local review', 'Storage and limits', 'Disclosure', 'Owner portal', 'Operations'];
 const LINKS = ['how', 'lab', 'how', 'faq', 'respond', 'owner-portal', 'api'];
-const FEATS = `Commit search~The primary way CodeSentry discovers potential exposures.~Keywords|A configurable set of credential-related phrases is matched against public commit messages.~Time range|The worker looks back 3.25 hours by default.~Pages|Default is pages 1 to 10 at 100 results, at most 1,000 results per query.
+const FEATS = `Commit search~The primary way CodeSentry discovers potential exposures.~Keywords|A configurable set of credential-related phrases is matched against public commit messages.~Time range|The one-shot local default is 9 hours; the hosted Actions workflow uses a 4-hour window.~Pages|Default is pages 1 to 10 at 100 results, at most 1,000 results per query.
 Recent repositories~A separate discovery mode that does not replace commit search.~Script|scripts/scan_recent.py runs this mode.~Purpose|It looks at recently active repositories instead of commit messages.~Primary route|Commit-message search remains the main public discovery path.
 Rate control~Keeps requests inside GitHub's limits.~Shared pool|Workers share a pool and a rate controller.~Token rotation|Requests can move between your own accounts. It does not bypass GitHub limits.~Throttling|Rate-limit and coverage fields are recorded with each scan.
 Patch inspection~Matching commits are opened and their patches analyzed locally.~Fetch|Commit details are fetched for eligible matches.~Local analysis|Returned patch content is examined on the scanner itself.~Gaps|Unavailable commit details can leave parts unchecked.
@@ -169,7 +169,7 @@ Contacts~Where a disclosure notice can be sent.~Preferred|Contacts in SECURITY.m
 Disclosure gate~A detector match alone cannot authorize an automatic notice.~Current PASS|The active review version must mark the candidate PASS.~Policy checks|Provenance, published contact, repository policy, deduplication, and cooldown must pass.~Current workflow|Email and automatic delivery are enabled; all gates still apply.~Human approval|Deployments can require a person with CODESENTRY_DISCLOSURE_HUMAN_APPROVAL_REQUIRED=true.
 Delivery~Eligible notices are submitted over SMTP.~No raw value|Notice content and ordinary delivery logs omit credential material.~SUBMITTED|The server accepted the message. Inbox delivery is not proven.~Audit|Delivery states are recorded for follow-up and deduplication.
 Ownership proof~Owners only see their own repositories.~Sign-in|GitHub sign-in identifies the owner.~Claim|Only public personal repositories whose owner name matches yours.~Not supported|Organization-owned repositories.
-Provider check~An optional, per-finding test by the owner.~Two consents|Confirm authority, then consent to the provider request.~Read-only|The value is re-fetched, verified and sent to a fixed endpoint, never saved.~Providers|13 of 20 listed providers have approved checks today.
+Provider check~An optional, per-finding test by the owner.~Two consents|Confirm authority, then consent to the provider request.~Read-only|The value is re-fetched, verified and sent to a fixed endpoint, never saved.~Providers|13 of 21 listed providers have approved checks today.
 Activity and email~A safe record of what happened.~Timeline|Sign-ins, authorizations, checks, consent changes and email requests.~Excluded|No credential material, IP addresses or browser strings.~Result email|Optional, to your verified address, without the credential.
 Python worker~Run one scan with python main.py scan.~Hosted path|GitHub Actions runs the configured bounded scan and post-scan stages.~Workers|16 concurrent tasks by default; account count is separate.~Exit code 3|A persisted scan finished but a later stage failed.
 Scheduling~The hosted workflow can continue after each cycle.~Cadence|Waits 30 minutes after the scan cycle, then queues the next run.~Lock|A workflow concurrency group prevents overlapping scan chains.~Local loop|python main.py schedule is also available for a persistent local or worker process.
@@ -187,15 +187,15 @@ I~Runs can be audited and reported later.~A local file: protect it and its expor
 I~Storing secrets would create a second leak.~Values still exist in memory during review.
 I~Shows what a scan may not have seen.~Zero findings does not prove a repository is clean.
 I~A notice should reach someone responsible.~Some owners publish no usable contact.
-I~A pattern match alone should not email anyone.~Depends on the reviewer's judgment.
+I~A pattern match alone does not authorize a notice.~Automatic sends require a current PASS plus provenance, contact, deduplication, and policy checks.
 I~Owners need to hear about a possible exposure.~SMTP acceptance does not prove inbox delivery.
-P~Findings open only for the repository's owner.~Local prototype; no organization repositories.
-P~An authorized owner can check one finding.~Never automatic; a result can be inconclusive.
-P~Owners can see what was done in their account.~Local prototype; covers CodeSentry actions only.
-I~One command that is easy to run and schedule.~SQLite keeps state on one machine.
-H~Repeated scans pick up new commits.~No cloud scheduler is deployed.
-H~Marks the gap between prototype and production.~No production app or remote scan deployment exists.`.split('\n').map((l) => l.split('~'));
-`0.1~Search scope|The default lookback is 3.25 hours, pages 1 to 10, 100 results each: at most 1,000 requested per query. Requested results are not inspected commits.
+I~Findings open only for the repository's owner.~The portal supports public personal repositories; organization repositories are not supported.
+I~An authorized owner can check one finding.~Requires identity, credential-authority, and provider-request confirmation; a result may be inconclusive.
+I~Owners can review account activity and request safe result emails.~Audit entries omit credential material.
+I~One command runs a scan; a local scheduler can repeat it.~SQLite is the local default; the hosted Actions job writes to Neon.
+I~The hosted workflow can chain scans after completion.~A persisted run ID is required; the next run waits 30 minutes and concurrency prevents overlap.
+I~The dashboard/API and scan worker are deployed separately.~Vercel serves the web app; GitHub Actions scans and writes to Neon. Configure and monitor each service.`.split('\n').map((l) => l.split('~'));
+`0.1~Search scope|The one-shot local default lookback is 9 hours; the hosted Actions workflow uses 4 hours. Both default to pages 1 to 10, 100 results each: at most 1,000 requested per query. Requested results are not inspected commits.
 0.2~Discovery process|A matching message makes a commit a candidate. Eligible commits move on to patch inspection.
 1.0~Discovery method|scripts/scan_recent.py discovers through recently active repositories.
 1.1~Purpose|It starts from repository activity, where commit search starts from message text.
@@ -211,14 +211,14 @@ H~Marks the gap between prototype and production.~No production app or remote sc
 8.2~Limitations|Synthetic examples are not a complete benchmark. The evaluation harness is a follow-up.
 10.2~Data exclusions|Raw values are kept out of the database, ordinary logs, exports and notices.
 12.1~Fallback|The owner's public profile email can supplement security files, or stand in when they list none.
-13.1~Configuration|Keep the email and auto-send switches off until policy is reviewed. With approval off, auto-send still needs a current local PASS.
+13.1~Configuration|The hosted workflow enables email and auto-send. Each notice still needs current local PASS, provenance, an approved contact, and policy checks. Human approval can be required by configuration.
 14.0~SMTP submission|Approved notices go to an SMTP server. SUBMITTED means it accepted the message.
 16.1~Read-only verification|The backend re-fetches the exact public commit, matches coordinates and verifies the HMAC, then calls a fixed read-only endpoint. The value is never returned or saved.
-16.2~Supported providers|13 of 20 listed: Anthropic, Cloudflare user tokens, DeepSeek, Google, GitHub, Groq, Hugging Face, Mistral, OpenAI, OpenRouter, Replicate, Stripe, Together AI.
+16.2~Supported providers|13 of 21 listed: Anthropic, Cloudflare, DeepSeek, Google, GitHub, Groq, Hugging Face, Mistral, OpenAI, OpenRouter, Replicate, Stripe, Together AI.
 18.2~Post-scan workflow|Disclosure needs both email switches; the operator report needs its own. Exit code 3: a later stage failed, scan data is saved.
-19.0~Current: Windows|Task Scheduler can start python main.py schedule once at logon or startup. The process loops: scan, post-scan, wait 30 minutes.
-19.1~Planned: cloud|Cloud scheduling is planned, not implemented.
-20.2~Remaining work|Production database and auth, shared durable storage, a persistent worker and remote scheduling.`.split('\n').forEach((l) => { const [k, v] = l.split('~'), [i, j] = k.split('.'); FEATS[i][2 + +j] = v; });
+19.0~Local loop|python main.py schedule runs a scan and enabled post-scan work, waits 30 minutes, then starts another local cycle.
+19.1~Hosted chain|Start the workflow with continue_scanning enabled. A persisted cycle waits 30 minutes, then queues the next run.
+20.2~Deployment shape|Vercel hosts the dashboard/API; GitHub Actions runs scans against Neon. Keep platform secrets and operational checks current.`.split('\n').forEach((l) => { const [k, v] = l.split('~'), [i, j] = k.split('.'); FEATS[i][2 + +j] = v; });
 const SEQ = [[18,0],[0,3],[3,4],[4,5],[5,6],[6,9],[12,13],[13,14],[15,16]];
 const ALT = [[1,0],[2,0],[2,3],[7,6],[8,5],[8,7],[10,9],[11,9],[6,13],[14,15],[15,17],[16,17],[19,18],[20,18]];
 const REL = [...SEQ, ...ALT];

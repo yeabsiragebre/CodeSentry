@@ -130,15 +130,18 @@
     status.textContent = `Finished ${scan.finished_at ? new Date(scan.finished_at).toLocaleString() : 'time unavailable'}${scan.stop_reason ? ` ? stop reason: ${scan.stop_reason}` : ''}`;
   }
 
+  let refreshInFlight = false;
   async function refreshPublic() {
+    if (refreshInFlight) return;
+    refreshInFlight = true;
     const status = byId('status');
-    if (!window.csData) status.textContent = 'Loading public totals…';
-    const health = byId('i-health');
-    const t0 = performance.now();
-    safeFetch(endpointPaths.health)
-      .then((h) => { health.textContent = h.status === 'ok' ? `Reachable, ${Math.round(performance.now() - t0)} ms` : 'Unavailable'; })
-      .catch(() => { health.textContent = 'Unavailable'; });
     try {
+      if (!window.csData && status) status.textContent = 'Loading public totals…';
+      const health = byId('i-health');
+      const t0 = performance.now();
+      safeFetch(endpointPaths.health)
+        .then((h) => { if (health) health.textContent = h.status === 'ok' ? `Reachable, ${Math.round(performance.now() - t0)} ms` : 'Unavailable'; })
+        .catch(() => { if (health) health.textContent = 'Unavailable'; });
       const [stats, trend, metrics] = await Promise.all([
         safeFetch(endpointPaths.stats), safeFetch(endpointPaths['findings-trend']),
         safeFetch(endpointPaths.metrics).catch(() => []),
@@ -153,8 +156,11 @@
       byId('error').hidden = true;
       document.dispatchEvent(new Event('cs-data'));
     } catch {
-      status.textContent = 'Public totals unavailable';
-      byId('error').hidden = false;
+      if (status) status.textContent = 'Public totals unavailable';
+      const error = byId('error');
+      if (error) error.hidden = false;
+    } finally {
+      refreshInFlight = false;
     }
   }
 
@@ -335,15 +341,27 @@
   }
 
   function bindReferenceMotion() {
+    let pointerFrame = 0;
+    let latestPointer = null;
     document.addEventListener('pointermove', (event) => {
-      document.body.style.setProperty('--mx', `${event.clientX}px`);
-      document.body.style.setProperty('--my', `${event.clientY}px`);
-      const card = event.target.closest?.('.repo-card, .panel, #owner-portal, #stats > div, .insights > div, .cards > div');
-      if (!card) return;
-      const bounds = card.getBoundingClientRect();
-      card.style.setProperty('--px', `${event.clientX - bounds.left}px`);
-      card.style.setProperty('--py', `${event.clientY - bounds.top}px`);
-    });
+      latestPointer = { x: event.clientX, y: event.clientY, target: event.target };
+      if (pointerFrame) return;
+      pointerFrame = requestAnimationFrame(() => {
+        pointerFrame = 0;
+        const point = latestPointer;
+        latestPointer = null;
+        if (!point) return;
+        document.body.style.setProperty('--mx', `${point.x}px`);
+        document.body.style.setProperty('--my', `${point.y}px`);
+        const card = point.target instanceof Element
+          ? point.target.closest('.repo-card, .panel, #owner-portal, #stats > div, .insights > div, .cards > div')
+          : null;
+        if (!card) return;
+        const bounds = card.getBoundingClientRect();
+        card.style.setProperty('--px', `${point.x - bounds.left}px`);
+        card.style.setProperty('--py', `${point.y - bounds.top}px`);
+      });
+    }, { passive: true });
 
     const boot = byId('boot');
     if (reducedMotion) {
@@ -413,5 +431,6 @@
   bindPatternLab();
   bindReferenceMotion();
   refreshPublic();
-  setInterval(refreshPublic, 60000);
+  setInterval(() => { if (!document.hidden) refreshPublic(); }, 60000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPublic(); });
 })();

@@ -250,8 +250,8 @@ h1,h2,h3,dd,.brand,#boot b{font-family:Sora,system-ui,sans-serif!important}
 .zoomout{position:absolute;z-index:2;top:.8rem;right:.8rem;display:flex;gap:.45rem;align-items:center;min-height:44px;padding:.4rem .85rem;border:1px solid #ffffff30;border-radius:10px;background:#0b0e0fe6!important;color:#f4f6f3!important;font-size:.85rem}.zoomout:hover{border-color:#d4ff00}.zoomout:focus-visible{outline:2px solid #d4ff00;outline-offset:2px}.zoomout[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.explore .stage,.stage::after{transition:none}}
 
-/* hex tile page background, from the earlier dashboard */
-body::before{opacity:.035}body::after{opacity:.35;mask:radial-gradient(180px at var(--mx,-999px) var(--my,-999px),#000,transparent)}
+/* Keep the cursor spotlight on a small composited layer; its mask stays static. */
+body::before{opacity:.035}body::after{inset:auto;left:0;top:0;right:auto;bottom:auto;width:360px;height:360px;opacity:.35;mask:radial-gradient(circle 180px at center,#000,transparent);transform:translate3d(calc(var(--mx,-999px) - 180px),calc(var(--my,-999px) - 180px),0);will-change:transform}
 [data-mode=light] body::before,[data-mode=light] body::after{filter:brightness(.45)}
 
 /* fallback that clears the splash if a script fails */
